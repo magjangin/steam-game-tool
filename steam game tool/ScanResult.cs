@@ -48,7 +48,6 @@ public sealed class ScanResult
     public int MonoLegacyCount => CountedGames.Count(g => g.HasLegacyMono);
     public int ManagedCount => CountedGames.Count(g => g.HasManaged);
     public int NestedUnityCount => CountedGames.Count(g => g.HasNestedUnity);
-    public int NestedNonUnityCount => CountedGames.Count(g => g.HasNestedNonUnity);
     public int NestedCount => CountedGames.Count(g => g.HasNestedMatch);
 
     /// <summary>집계 대상이 된 폴더 수(= 위 마커 수치들의 분모).</summary>
