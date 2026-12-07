@@ -72,7 +72,7 @@ public static class SteamLibraries
             if (Directory.Exists(Path.Combine(dir, "MonoBleedingEdge")))
                 return true;
         }
-        catch { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] 게임 폴더 확인 실패 ({dir}): {ex.Message}"); }
         return false;
     }
 
@@ -111,7 +111,7 @@ public static class SteamLibraries
                 }
             }
         }
-        catch { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] 보존 게임 폴더 탐색 실패: {ex.Message}"); }
         return preserved;
     }
 
@@ -132,7 +132,7 @@ public static class SteamLibraries
                 if (Directory.Exists(full))
                     libs.Add(full);
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] 라이브러리 경로 정규화 실패 ({libRoot}): {ex.Message}"); }
         }
 
         // 1. 레지스트리 경로
@@ -153,7 +153,7 @@ public static class SteamLibraries
                 AddLib(Path.Combine(root, "Games", "Steam"));
             }
         }
-        catch { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] 기본 라이브러리 경로 탐색 실패: {ex.Message}"); }
 
         // 3. libraryfolders.vdf 를 재귀적으로 탐색하여 등록된 모든 라이브러리 경로 수집
         var checkedVdfs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -184,7 +184,7 @@ public static class SteamLibraries
                             }
                         }
                     }
-                    catch { }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] VDF 파싱 실패 ({vdf}): {ex.Message}"); }
                 }
             }
         }
@@ -221,10 +221,10 @@ public static class SteamLibraries
                 {
                     if (drive.IsReady) roots.Add(drive.RootDirectory.FullName);
                 }
-                catch { }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] 드라이브 상태 확인 실패: {ex.Message}"); }
             }
         }
-        catch { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] 드라이브 열거 실패: {ex.Message}"); }
         return roots;
     }
 
@@ -283,7 +283,7 @@ public static class SteamLibraries
                     results.Add(steamapps);
                 }
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamLibraries] steamapps 경로 탐색 실패 ({raw}): {ex.Message}"); }
         }
         return results;
     }
