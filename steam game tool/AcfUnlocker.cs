@@ -122,7 +122,7 @@ public static class AcfUnlocker
                     .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .ToList();
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[AcfUnlocker] 백업 파일 목록 조회 실패 ({dir}): {ex.Message}"); }
         }
 
         return new AcfTarget(
@@ -206,7 +206,7 @@ public static class AcfUnlocker
                     removedBackups++;
                 }
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[AcfUnlocker] 백업 파일 삭제 실패 ({bak}): {ex.Message}"); }
         }
 
         return new AcfOutcome(target, restoredFromBackup, removedBackups, null);
@@ -286,7 +286,7 @@ public static class AcfUnlocker
                     return candidate.Replace(@"\", @"\\");
             }
         }
-        catch { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[AcfUnlocker] steam.exe 경로 추론 실패: {ex.Message}"); }
 
         if (SteamLibraries.FindSteamPath() is { } steamPath)
         {

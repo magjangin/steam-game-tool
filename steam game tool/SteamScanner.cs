@@ -108,7 +108,7 @@ public static class SteamScanner
 
                 // 3) 중첩: 폴더명과 같은 이름의 하위 폴더.
                 try { game.HasNestedMatch = Directory.Exists(Path.Combine(dir, name)); }
-                catch { }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[SteamScanner] 중첩 폴더 확인 실패 ({dir}): {ex.Message}"); }
 
                 // 4) Unity 스크립팅 백엔드: 실제 Unity 데이터/런타임 파일 조합으로 판별.
                 game.Backend = inspection.Backend;
