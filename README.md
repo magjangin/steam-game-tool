@@ -117,7 +117,7 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 
 ## 개발
 
-C# / .NET 10 (`net10.0-windows`) · Avalonia 12.0.5 · MVVM 없이 code-behind 직결
+C# / .NET 10 (`net10.0-windows`) · Avalonia 12.2.1 · MVVM 없이 code-behind 직결
 
 ```bash
 dotnet test "steam game tool.slnx"
