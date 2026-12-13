@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+
+namespace steam_game_tool
+{
+    public partial class MainWindow
+    {
+        /// <summary>zip 선택 창을 지난번 폴더에서 다시 열기 위한 값. 파일로 저장하지 않는다.</summary>
+        private IStorageFolder? _melonZipFolder;
+
+        /// <summary>
+        /// 자동 설치 대상 범위: 보기와 상관없이 전체 Unity 게임(「게임만」은 적용).
+        /// 게임마다 규칙이 MBE·IL2CPP 만 고르고 구형 레거시·직접 지운 게임은 건너뛰므로 보기로 한 번 더 거를 필요가 없다.
+        /// 보기에 묶여 있을 때 MonoBleedingEdge 보기에서 눌러 IL2CPP 게임(Gestalt 등 79개)이 빠진 일이 있었다(2026-09-21).
+        /// </summary>
+        private List<SteamGame> AutoInstallScope() =>
+            _last is null ? [] : SteamScanner.Filter(_last, Marker.Any, GamesOnlyCheck.IsChecked == true).ToList();
+
+        /// <summary>범위 안에서 체크된 게임이 곧 대상이다. 「zip 직접 선택…」은 지금 보기 목록(_view)을 넘긴다.</summary>
+        private List<SteamGame>? MelonCandidates(IReadOnlyCollection<SteamGame> scope, out int uncheckedCount)
+        {
+            var games = scope.Where(g => g.InstallChecked).ToList();
+            uncheckedCount = scope.Count - games.Count;
+            if (scope.Count == 0)
+            {
+                StatusText.Text = "설치할 목록이 없습니다. 먼저 스캔하세요.";
+                return null;
+            }
+            if (games.Count == 0)
+            {
+                StatusText.Text = "체크된 게임이 없습니다.";
+                return null;
+            }
+            return games;
+        }
+
+        /// <summary>Steam 라이브러리의 모든 appmanifest_*.acf 에서 잠금(읽기 전용, AutoUpdateBehavior)을 풀고 .bak 백업을 복원·정리한다.</summary>
+        private async void OnAcfUnlockClick(object? sender, RoutedEventArgs e)
+        {
+            var typed = SteamLibraries.SplitRootList(RootBox.Text);
+            SetBusy(true);
+            try
+            {
+                StatusText.Text = "Steam 매니페스트(appmanifest_*.acf)를 살피는 중...";
+                var targets = await Task.Run(() => AcfUnlocker.InspectAll(typed.Count > 0 ? typed : null));
+                if (targets.Count == 0)
+                {
+                    StatusText.Text = "Steam 라이브러리에서 appmanifest_*.acf 파일을 찾지 못했습니다.";
+                    return;
+                }
+
+                var report = AcfUnlocker.Summarize(targets);
+                var ready = targets.Count(t => t.NeedsUnlock);
+                Spinner.IsVisible = false;
+
+                if (ready == 0)
+                {
+                    StatusText.Text = $"ACF 잠금 해제할 게임이 없습니다 (검사한 매니페스트 {targets.Count}개 모두 정상).";
+                    await TextDialog.ShowAsync(this, "ACF 잠금 해제", report);
+                    return;
+                }
+
+                if (!await TextDialog.ShowAsync(this, "ACF 잠금 해제", report, $"{ready}개 잠금 해제", "취소"))
+                {
+                    StatusText.Text = "ACF 잠금 해제를 취소했습니다.";
+                    return;
+                }
+
+                Spinner.IsVisible = true;
+                var outcomes = await RunWithProgressAsync(report =>
+                    AcfUnlocker.UnlockAll(targets, (i, n, t) => report($"ACF 잠금 해제 중 {i}/{n}: {t.Name}")));
+
+                var failed = outcomes.Where(o => o.Error is not null).ToList();
+                var succeeded = outcomes.Count - failed.Count;
+                var restored = outcomes.Count(o => o.Error is null && o.RestoredFromBackup);
+                var removedBaks = outcomes.Where(o => o.Error is null).Sum(o => o.RemovedBackupCount);
+
+                StatusText.Text = $"ACF 잠금 해제 완료 {succeeded}개" +
+                                  (restored > 0 ? $" (원본 백업 복원 {restored}개)" : "") +
+                                  (removedBaks > 0 ? $" · .bak 정리 {removedBaks}개" : "") +
+                                  $" · 전체 매니페스트 {targets.Count}개" +
+                                  (failed.Count > 0 ? $" · 실패 {failed.Count}개" : "");
+
+                if (failed.Count > 0)
+                {
+                    Spinner.IsVisible = false;
+                    await TextDialog.ShowAsync(this, "ACF 잠금 해제 실패",
+                        $"실패 {failed.Count}개\n\n" +
+                        string.Join("\n", failed.Select(o => $"{o.Target.Name} ({Path.GetFileName(o.Target.AcfPath)})\n    {o.Error}")));
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "ACF 잠금 해제 실패: " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        /// <summary>GitHub 에서 게임마다 버전 규칙에 맞는 릴리스를 받아 설치한다.</summary>
+        private async void OnMelonAutoClick(object? sender, RoutedEventArgs e)
+        {
+            var games = MelonCandidates(AutoInstallScope(), out var uncheckedCount);
+            if (games is null) return;
+
+            SetBusy(true);
+            try
+            {
+                var replace = MelonReplaceCheck.IsChecked == true;
+                StatusText.Text = "설치 대상을 살피는 중...";
+                var targets = await Task.Run(() => games.Select(MelonLoaderInstaller.Inspect).ToList());
+
+                StatusText.Text = "GitHub 에서 MelonLoader 릴리스 목록을 받는 중...";
+                List<MelonRelease> releases;
+                try { releases = await MelonReleaseClient.FetchAsync(); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    StatusText.Text = $"GitHub 에 접속하지 못했습니다 ({ex.Message}). 「MelonLoader 설치 ▸ zip 직접 선택…」으로 설치할 수 있습니다.";
+                    return;
+                }
+
+                var packages = new List<MelonPackage>();
+                foreach (var (release, arch) in MelonLoaderInstaller.RequiredDownloads(targets, releases, replace))
+                {
+                    var asset = release.Zips[arch];
+                    StatusText.Text = $"{release.Tag} {asset.Name} 준비 중 ({asset.Size / 1048576.0:0.0} MB, 받아 둔 것이 있으면 다시 쓰기)...";
+                    var zip = await Task.Run(() => MelonReleaseClient.GetZipAsync(release, arch));
+                    packages.Add(await Task.Run(() => MelonLoaderInstaller.OpenPackage(zip, release.Version)));
+                }
+
+                var plans = await Task.Run(() => MelonLoaderInstaller.PlanAuto(targets, releases, packages, replace));
+                var scope = "대상 범위: 보기와 상관없이 전체 Unity 게임" + (GamesOnlyCheck.IsChecked == true ? "(게임만)" : "") + " 중 체크된 게임\n\n";
+                await ConfirmAndInstallAsync(plans, scope + MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount, releases), uncheckedCount);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        /// <summary>가지고 있는 zip 을 체크된 게임 모두에 설치한다. 버전 규칙을 쓰지 않고 네트워크도 쓰지 않는다.</summary>
+        private async void OnMelonZipClick(object? sender, RoutedEventArgs e)
+        {
+            var games = MelonCandidates(_view, out var uncheckedCount);
+            if (games is null) return;
+
+            SetBusy(true);
+            try
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "MelonLoader zip 선택 (x64·x86 을 함께 골라도 됩니다)",
+                    AllowMultiple = true,
+                    SuggestedStartLocation = _melonZipFolder,
+                    FileTypeFilter = new[]
+                    {
+                        new FilePickerFileType("MelonLoader zip") { Patterns = new[] { "*.zip" } },
+                    },
+                });
+                var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+                if (paths.Count == 0) return;
+                _melonZipFolder = await files[0].GetParentAsync();
+
+                var replace = MelonReplaceCheck.IsChecked == true;
+                StatusText.Text = "설치 대상을 확인하는 중...";
+                var (packages, plans) = await Task.Run(() =>
+                {
+                    var opened = MelonLoaderInstaller.OpenPackages(paths);
+                    return (opened, MelonLoaderInstaller.Plan(games, opened, replace));
+                });
+                await ConfirmAndInstallAsync(plans, MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount), uncheckedCount);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private async Task ConfirmAndInstallAsync(List<MelonPlan> plans, string report, int uncheckedCount)
+        {
+            Spinner.IsVisible = false;
+            var ready = plans.Count(p => p.Skip == MelonSkip.None);
+            if (ready == 0)
+            {
+                StatusText.Text = "설치할 게임이 없습니다 — 체크된 게임이 모두 건너뜀 대상입니다.";
+                await TextDialog.ShowAsync(this, "MelonLoader 설치", report);
+                return;
+            }
+            if (!await TextDialog.ShowAsync(this, "MelonLoader 설치", report, $"{ready}개 설치", "취소"))
+            {
+                StatusText.Text = "MelonLoader 설치를 취소했습니다.";
+                return;
+            }
+
+            Spinner.IsVisible = true;
+            var outcomes = await RunWithProgressAsync(report =>
+                MelonLoaderInstaller.InstallAll(plans, (i, n, g) => report($"MelonLoader 설치 중 {i}/{n}: {g.DisplayName}")));
+
+            var failed = outcomes.Where(o => o.Error is not null).ToList();
+            var replaced = outcomes.Count(o => o.Error is null && o.Plan.Replaces);
+            StatusText.Text = $"MelonLoader 설치 완료 {outcomes.Count - failed.Count}개" + (replaced > 0 ? $"(교체 {replaced})" : "") +
+                              $" · 건너뜀 {plans.Count - ready}개 · 실패 {failed.Count}개" +
+                              (uncheckedCount > 0 ? $" · 체크 해제 {uncheckedCount}개 제외" : "");
+            if (failed.Count > 0)
+            {
+                Spinner.IsVisible = false;
+                await TextDialog.ShowAsync(this, "MelonLoader 설치 실패",
+                    $"실패 {failed.Count}개 — 이 게임들은 이번에 만든 파일을 지우고 교체 전 설치를 되돌렸습니다.\n\n" +
+                    string.Join("\n", failed.Select(o => $"{o.Plan.Game.DisplayName}\n    {o.Error}")));
+            }
+        }
+    }
+}
