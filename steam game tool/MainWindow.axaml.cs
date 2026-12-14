@@ -117,10 +117,17 @@ namespace steam_game_tool
         private async Task<T> RunWithProgressAsync<T>(Func<Action<string>, T> work)
         {
             var running = true;
+            long lastPostTick = 0;
             try
             {
                 return await Task.Run(() => work(msg =>
-                    Dispatcher.UIThread.Post(() => { if (running) StatusText.Text = msg; })));
+                {
+                    long now = Environment.TickCount64;
+                    long prev = System.Threading.Volatile.Read(ref lastPostTick);
+                    if (now - prev < 50) return;
+                    if (System.Threading.Interlocked.CompareExchange(ref lastPostTick, now, prev) != prev) return;
+                    Dispatcher.UIThread.Post(() => { if (running) StatusText.Text = msg; });
+                }));
             }
             finally
             {

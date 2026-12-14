@@ -208,7 +208,8 @@ namespace steam_game_tool
             try
             {
                 if (!File.Exists(path)) return new Dictionary<uint, SteamAppType>();
-                using var fs = File.OpenRead(path);
+                using var raw = File.OpenRead(path);
+                using var fs = new BufferedStream(raw, 65536);
                 return ReadTypes(fs);
             }
             catch (Exception ex)
@@ -320,7 +321,7 @@ namespace steam_game_tool
         {
             switch (nodeType)
             {
-                case NodeString: ReadCString(s); break;
+                case NodeString: SkipCString(s); break;
                 case NodeWideString: while (ReadInt16(s) != 0) { } break;
                 case NodeInt32: case NodeFloat: case NodePointer: case NodeColor:
                     s.Position += 4; break;
@@ -362,11 +363,63 @@ namespace steam_game_tool
 
         private static string ReadCString(Stream s)
         {
-            var bytes = new List<byte>(32);
-            int b;
-            while ((b = s.ReadByte()) > 0) bytes.Add((byte)b);
-            if (b < 0) throw new EndOfStreamException("문자열이 끝나기 전에 파일이 끝났습니다.");
-            return Encoding.UTF8.GetString(bytes.ToArray());
+            Span<byte> stackBuf = stackalloc byte[128];
+            int len = 0;
+            byte[]? rented = null;
+            try
+            {
+                while (true)
+                {
+                    int b = s.ReadByte();
+                    if (b < 0) throw new EndOfStreamException("문자열이 끝나기 전에 파일이 끝났습니다.");
+                    if (b == 0) break;
+
+                    if (rented is null)
+                    {
+                        if (len < stackBuf.Length)
+                        {
+                            stackBuf[len++] = (byte)b;
+                        }
+                        else
+                        {
+                            rented = System.Buffers.ArrayPool<byte>.Shared.Rent(256);
+                            stackBuf.CopyTo(rented);
+                            rented[len++] = (byte)b;
+                        }
+                    }
+                    else
+                    {
+                        if (len == rented.Length)
+                        {
+                            var grown = System.Buffers.ArrayPool<byte>.Shared.Rent(rented.Length * 2);
+                            Buffer.BlockCopy(rented, 0, grown, 0, len);
+                            System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                            rented = grown;
+                        }
+                        rented[len++] = (byte)b;
+                    }
+                }
+
+                if (len == 0) return "";
+                return rented is null
+                    ? Encoding.UTF8.GetString(stackBuf[..len])
+                    : Encoding.UTF8.GetString(rented, 0, len);
+            }
+            finally
+            {
+                if (rented is not null)
+                    System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+
+        private static void SkipCString(Stream s)
+        {
+            while (true)
+            {
+                int b = s.ReadByte();
+                if (b < 0) throw new EndOfStreamException("문자열이 끝나기 전에 파일이 끝났습니다.");
+                if (b == 0) return;
+            }
         }
     }
 }

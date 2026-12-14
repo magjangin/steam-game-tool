@@ -116,7 +116,11 @@ namespace steam_game_tool
             {
                 var replace = MelonReplaceCheck.IsChecked == true;
                 StatusText.Text = "설치 대상을 살피는 중...";
-                var targets = await Task.Run(() => games.Select(MelonLoaderInstaller.Inspect).ToList());
+                var targets = await Task.Run(() => games
+                    .AsParallel()
+                    .AsOrdered()
+                    .Select(MelonLoaderInstaller.Inspect)
+                    .ToList());
 
                 StatusText.Text = "GitHub 에서 MelonLoader 릴리스 목록을 받는 중...";
                 List<MelonRelease> releases;
@@ -127,13 +131,21 @@ namespace steam_game_tool
                     return;
                 }
 
-                var packages = new List<MelonPackage>();
-                foreach (var (release, arch) in MelonLoaderInstaller.RequiredDownloads(targets, releases, replace))
+                var required = MelonLoaderInstaller.RequiredDownloads(targets, releases, replace);
+                List<MelonPackage> packages;
+                if (required.Count == 0)
                 {
-                    var asset = release.Zips[arch];
-                    StatusText.Text = $"{release.Tag} {asset.Name} 준비 중 ({asset.Size / 1048576.0:0.0} MB, 받아 둔 것이 있으면 다시 쓰기)...";
-                    var zip = await Task.Run(() => MelonReleaseClient.GetZipAsync(release, arch));
-                    packages.Add(await Task.Run(() => MelonLoaderInstaller.OpenPackage(zip, release.Version)));
+                    packages = new List<MelonPackage>();
+                }
+                else
+                {
+                    StatusText.Text = $"MelonLoader 패키지 {required.Count}개 준비 중...";
+                    var pkgTasks = required.Select(async item =>
+                    {
+                        var zip = await Task.Run(() => MelonReleaseClient.GetZipAsync(item.Release, item.Arch));
+                        return await Task.Run(() => MelonLoaderInstaller.OpenPackage(zip, item.Release.Version));
+                    });
+                    packages = (await Task.WhenAll(pkgTasks)).ToList();
                 }
 
                 var plans = await Task.Run(() => MelonLoaderInstaller.PlanAuto(targets, releases, packages, replace));
