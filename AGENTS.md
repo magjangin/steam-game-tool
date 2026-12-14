@@ -1,6 +1,7 @@
 # 이 프로젝트의 작업 기준
 
 2026-09-09 작업 회고를 바탕으로 사용자의 요청에 따라 기록했다.
+- **외부 API:** `MelonLoaderReleases.cs`에서 **GitHub Releases API**(`https://api.github.com/repos/LavaGang/MelonLoader/releases?per_page=100`)로 MelonLoader 릴리즈 목록과 다운로드 URL을 조회한다.
 
 ## 기존 사용 흐름을 보존한다
 
@@ -30,3 +31,21 @@
 검증 정보를 자동 저장 파일과 UI 항목으로 확대했고, 기존 규칙·파일명을 여러 번 바꾸면서 회귀를 만들었다.
 사용자가 요청한 것은 더 많은 기능이 아니라 기존 흐름 안에서 정확히 작동하는 수정이었다.
 작업 범위를 좁게 유지하고, 기존 동작을 보존하며, 사용자에게 보이는 결과까지 검증한다.
+
+---
+
+## 기술 스택 · 아키텍처 (2026-12 최신화)
+
+- **런타임/UI:** `.NET 10.0` (`net10.0-windows`) + `Avalonia 12.2.1` (`steam game tool.slnx`, `SteamGameTool.Tests` xUnit).
+- **스캔 및 판별 (`SteamLibraries.cs`, `SteamScanner.cs`, `SteamCatalog.cs`, `UnityInspector.cs`, `BackendDetection`):**
+  - 레지스트리·`libraryfolders.vdf`·드라이브 루트 보존본을 스캔하고 `appmanifest_*.acf` / Unity 백엔드(Mono / 레거시 / MBE / IL2CPP / 중첩)를 병렬 판별한다.
+  - VDF 읽기 최적화 및 병렬 스캔/내보내기/MelonLoader 점검/패키지 준비 적용.
+- **MelonLoader 설치 및 ACF 잠금 해제 (`MelonLoaderInstaller.cs`, `MelonLoaderReleases.cs`, `AcfUnlocker.cs`):**
+  - GitHub Releases API(`LavaGang/MelonLoader`)로 릴리즈를 조회해 MelonLoader를 설치하고, `appmanifest_*.acf` 읽기 전용/자동 업데이트 차단 해제 기능(`AcfUnlocker`)을 제공한다.
+- **화면/내보내기 분리 (`MainWindow.axaml.cs`, `MainWindow.FoldersAndExport.cs`, `MainWindow.Installers.cs`, `GameExport.cs`, `ExportLists.cs`):**
+  - 600줄 초과 파일 분할 리팩토링 반영.
+
+```powershell
+dotnet test "H:\source\repos\steam game tool\steam game tool.slnx"
+dotnet build "H:\source\repos\steam game tool\steam game tool.slnx" -c Release
+```
