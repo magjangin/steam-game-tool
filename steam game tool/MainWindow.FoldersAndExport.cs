@@ -100,7 +100,9 @@ namespace steam_game_tool
                 });
                 if (file is null) return;
 
-                var text = ExportLists.Generate(_last!, marker, GamesOnlyCheck.IsChecked == true);
+                var gamesOnly = GamesOnlyCheck.IsChecked == true;
+                var last = _last!;
+                var text = await Task.Run(() => ExportLists.Generate(last, marker, gamesOnly));
                 await using (var stream = await file.OpenWriteAsync())
                 {
                     await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
