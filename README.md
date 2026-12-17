@@ -1,3 +1,5 @@
+[한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 # steam game tool
 
 **내 Steam 라이브러리에서 Unity 게임을 찾아 Mono / IL2CPP를 가려내고, 고른 게임에 MelonLoader를 한 번에 설치하는 Windows 데스크톱 도구입니다.**
