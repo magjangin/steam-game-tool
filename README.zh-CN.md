@@ -1,6 +1,6 @@
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-> 本文是韩文 README 的翻译。链接的文档均为韩文。
+> 本文是韩文 README 的翻译。
 
 # steam game tool
 
@@ -79,7 +79,7 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 - **失败时回滚。** 不会覆盖现有文件。安装过程中出现问题时，会把该游戏恢复到安装前的状态。
 - **自动选择 x64・x86。** 读取游戏可执行文件的文件头，使用匹配的 zip。
 
-没有卸载功能。从游戏文件夹中删除 `version.dll` 和 `MelonLoader\` 即可。详细规则见 [docs/11-安装 MelonLoader](docs/11-MelonLoader-설치.md)。
+没有卸载功能。从游戏文件夹中删除 `version.dll` 和 `MelonLoader\` 即可。详细规则见 [docs-zh-CN/11-安装 MelonLoader](docs-zh-CN/11-MelonLoader-설치.md)。
 
 ## 判别方式
 
@@ -90,7 +90,7 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 | `<游戏>_Data\il2cpp_data\Metadata\global-metadata.dat` | **IL2CPP** |
 | `GameAssembly.dll` + `UnityPlayer.dll` | **IL2CPP** |
 
-判定按每个 `<游戏>_Data` 文件夹（Player）分别进行。如果同一文件夹中启动器和本体的后端不同，两个徽章都会显示，列表则选取一个代表 Player 进行分类。完整规则及误报・漏报案例见 [docs/04-判别逻辑](docs/04-판별-로직.md)。
+判定按每个 `<游戏>_Data` 文件夹（Player）分别进行。如果同一文件夹中启动器和本体的后端不同，两个徽章都会显示，列表则选取一个代表 Player 进行分类。完整规则及误报・漏报案例见 [docs-zh-CN/04-判别逻辑](docs-zh-CN/04-판별-로직.md)。
 
 ## 安全性
 
@@ -102,22 +102,22 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 
 ## 文档
 
-**[→ 查看 docs/ 中的全部文档](docs/README.md)**
+**[→ 查看 docs-zh-CN/ 中的全部文档](docs-zh-CN/README.md)**
 
 | | |
 |---|---|
-| [01-概述](docs/01-개요.md) | 这个工具做什么、不做什么 |
-| [02-用比喻来理解](docs/02-비유로-이해하기.md) | 用日常比喻解释 Mono/IL2CPP |
-| [03-架构](docs/03-아키텍처.md) | 文件组成、数据流、线程 |
-| [04-判别逻辑](docs/04-판별-로직.md) | 判别规则、代表 Player、误报・漏报案例 |
-| [05-代码参考](docs/05-코드-레퍼런스.md) | 按类型・成员的详细说明 |
-| [06-构建与运行](docs/06-빌드와-실행.md) | 构建、发布、故障排除 |
-| [07-改进路线图](docs/07-개선-로드맵.md) | 已知问题与改进课题 |
-| [08-术语表](docs/08-용어집.md) | Steam・Unity・.NET・本工具的术语 |
-| [09-应用类型判别](docs/09-앱-종류-판별.md) | 区分游戏与原声带・工具 |
-| [10-名称与导出](docs/10-이름과-내보내기.md) | 名称规范化、TXT 格式、保存前校验、遗漏检查 |
-| [11-安装 MelonLoader](docs/11-MelonLoader-설치.md) | 批量安装、版本规则、替换、跳过的情况、安全机制 |
-| [12-MelonLoader 操作记录](docs/12-MelonLoader-작업-기록.md) | 在实际库中安装・替换的记录 |
+| [01-概述](docs-zh-CN/01-개요.md) | 这个工具做什么、不做什么 |
+| [02-用比喻来理解](docs-zh-CN/02-비유로-이해하기.md) | 用日常比喻解释 Mono/IL2CPP |
+| [03-架构](docs-zh-CN/03-아키텍처.md) | 文件组成、数据流、线程 |
+| [04-判别逻辑](docs-zh-CN/04-판별-로직.md) | 判别规则、代表 Player、误报・漏报案例 |
+| [05-代码参考](docs-zh-CN/05-코드-레퍼런스.md) | 按类型・成员的详细说明 |
+| [06-构建与运行](docs-zh-CN/06-빌드와-실행.md) | 构建、发布、故障排除 |
+| [07-改进路线图](docs-zh-CN/07-개선-로드맵.md) | 已知问题与改进课题 |
+| [08-术语表](docs-zh-CN/08-용어집.md) | Steam・Unity・.NET・本工具的术语 |
+| [09-应用类型判别](docs-zh-CN/09-앱-종류-판별.md) | 区分游戏与原声带・工具 |
+| [10-名称与导出](docs-zh-CN/10-이름과-내보내기.md) | 名称规范化、TXT 格式、保存前校验、遗漏检查 |
+| [11-安装 MelonLoader](docs-zh-CN/11-MelonLoader-설치.md) | 批量安装、版本规则、替换、跳过的情况、安全机制 |
+| [12-MelonLoader 操作记录](docs-zh-CN/12-MelonLoader-작업-기록.md) | 在实际库中安装・替换的记录 |
 
 ## 开发
 
