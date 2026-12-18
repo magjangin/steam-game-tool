@@ -1,3 +1,5 @@
+[한국어](11-MelonLoader-설치.md) · [English](../docs-en/11-MelonLoader-설치.md) · [日本語](../docs-ja/11-MelonLoader-설치.md) · [简体中文](../docs-zh-CN/11-MelonLoader-설치.md)
+
 # 11. MelonLoader 일괄 설치
 
 체크된 게임에 MelonLoader를 설치합니다. 방법은 두 가지이고, 둘 다 「MelonLoader 설치」 메뉴에 있습니다. **자동 설치는 보기와 상관없이 전체 Unity 게임**이 대상이고, **zip 직접 선택은 지금 보기 목록**이 대상입니다. 두 경우 모두 「게임만」과 게임별 체크가 적용됩니다.

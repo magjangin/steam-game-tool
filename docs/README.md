@@ -1,3 +1,5 @@
+[한국어](README.md) · [English](../docs-en/README.md) · [日本語](../docs-ja/README.md) · [简体中文](../docs-zh-CN/README.md)
+
 # 문서 지도
 
 `steam game tool` — 설치된 Steam 게임을 훑어서 **Unity 엔진 게임인지**, **어떤 스크립팅 백엔드(Mono / IL2CPP)를 쓰는지** 판별하고, 고른 게임에 MelonLoader를 설치하는 Avalonia 데스크톱 앱의 문서 모음입니다.

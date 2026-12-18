@@ -1,6 +1,6 @@
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-> This is a translation of the Korean README. Linked documents are written in Korean.
+> This is a translation of the Korean README.
 
 # steam game tool
 
@@ -79,7 +79,7 @@ The 「MelonLoader 설치」 (Install MelonLoader) menu offers two methods. Unch
 - **It rolls back on failure.** Existing files are not overwritten. If something goes wrong during installation, that game is restored to its pre-install state.
 - **It picks x64/x86 automatically.** It reads the header of the game executable and uses the matching zip.
 
-There is no uninstall feature. Delete `version.dll` and `MelonLoader\` from the game folder. The detailed rules are in [docs/11-MelonLoader installation](docs/11-MelonLoader-설치.md).
+There is no uninstall feature. Delete `version.dll` and `MelonLoader\` from the game folder. The detailed rules are in [docs-en/11-MelonLoader installation](docs-en/11-MelonLoader-설치.md).
 
 ## How detection works
 
@@ -90,7 +90,7 @@ There is no uninstall feature. Delete `version.dll` and `MelonLoader\` from the 
 | `<Game>_Data\il2cpp_data\Metadata\global-metadata.dat` | **IL2CPP** |
 | `GameAssembly.dll` + `UnityPlayer.dll` | **IL2CPP** |
 
-The verdict is made separately for each `<Game>_Data` folder (player). If a launcher and the main game in one folder use different backends, both badges are shown, and the list picks one representative player to classify the game. The full rules and false-positive/false-negative cases are in [docs/04-Detection logic](docs/04-판별-로직.md).
+The verdict is made separately for each `<Game>_Data` folder (player). If a launcher and the main game in one folder use different backends, both badges are shown, and the list picks one representative player to classify the game. The full rules and false-positive/false-negative cases are in [docs-en/04-Detection logic](docs-en/04-판별-로직.md).
 
 ## Safety
 
@@ -102,22 +102,22 @@ The verdict is made separately for each `<Game>_Data` folder (player). If a laun
 
 ## Documentation
 
-**[→ View all documentation in docs/](docs/README.md)**
+**[→ View all documentation in docs-en/](docs-en/README.md)**
 
 | | |
 |---|---|
-| [01-Overview](docs/01-개요.md) | What the tool does and what it does not do |
-| [02-Understanding through analogies](docs/02-비유로-이해하기.md) | Mono/IL2CPP explained with everyday analogies |
-| [03-Architecture](docs/03-아키텍처.md) | File layout, data flow, threading |
-| [04-Detection logic](docs/04-판별-로직.md) | Detection rules, representative player, false-positive/false-negative cases |
-| [05-Code reference](docs/05-코드-레퍼런스.md) | Details per type and member |
-| [06-Building and running](docs/06-빌드와-실행.md) | Build, distribution, troubleshooting |
-| [07-Improvement roadmap](docs/07-개선-로드맵.md) | Known issues and improvement tasks |
-| [08-Glossary](docs/08-용어집.md) | Terms for Steam, Unity, .NET and this tool |
-| [09-App type detection](docs/09-앱-종류-판별.md) | Separating games from soundtracks and tools |
-| [10-Names and export](docs/10-이름과-내보내기.md) | Name normalization, TXT format, pre-save validation, missing-entry checks |
-| [11-MelonLoader installation](docs/11-MelonLoader-설치.md) | Batch installation, version rules, replacement, skip cases, safeguards |
-| [12-MelonLoader work log](docs/12-MelonLoader-작업-기록.md) | Records of installations and replacements on a real library |
+| [01-Overview](docs-en/01-개요.md) | What the tool does and what it does not do |
+| [02-Understanding through analogies](docs-en/02-비유로-이해하기.md) | Mono/IL2CPP explained with everyday analogies |
+| [03-Architecture](docs-en/03-아키텍처.md) | File layout, data flow, threading |
+| [04-Detection logic](docs-en/04-판별-로직.md) | Detection rules, representative player, false-positive/false-negative cases |
+| [05-Code reference](docs-en/05-코드-레퍼런스.md) | Details per type and member |
+| [06-Building and running](docs-en/06-빌드와-실행.md) | Build, distribution, troubleshooting |
+| [07-Improvement roadmap](docs-en/07-개선-로드맵.md) | Known issues and improvement tasks |
+| [08-Glossary](docs-en/08-용어집.md) | Terms for Steam, Unity, .NET and this tool |
+| [09-App type detection](docs-en/09-앱-종류-판별.md) | Separating games from soundtracks and tools |
+| [10-Names and export](docs-en/10-이름과-내보내기.md) | Name normalization, TXT format, pre-save validation, missing-entry checks |
+| [11-MelonLoader installation](docs-en/11-MelonLoader-설치.md) | Batch installation, version rules, replacement, skip cases, safeguards |
+| [12-MelonLoader work log](docs-en/12-MelonLoader-작업-기록.md) | Records of installations and replacements on a real library |
 
 ## Development
 

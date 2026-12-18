@@ -1,3 +1,5 @@
+[한국어](12-MelonLoader-작업-기록.md) · [English](../docs-en/12-MelonLoader-작업-기록.md) · [日本語](../docs-ja/12-MelonLoader-작업-기록.md) · [简体中文](../docs-zh-CN/12-MelonLoader-작업-기록.md)
+
 # 12. MelonLoader 작업 기록
 
 > 이 저장소의 도구로 실제 라이브러리에 MelonLoader를 설치·교체한 기록입니다. 규칙과 동작은 [11-MelonLoader 설치](11-MelonLoader-설치.md)에 있습니다.
