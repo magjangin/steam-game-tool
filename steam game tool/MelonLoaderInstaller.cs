@@ -11,7 +11,7 @@ namespace steam_game_tool;
 public enum PeArch { Unknown, X86, X64 }
 
 /// <summary>
-/// MelonLoader 배포 zip. 최상위에 version.dll 과 MelonLoader\ 가 있어야 한다.
+/// MelonLoader 배포 zip. 최상위에 version.dll 또는 winhttp.dll 과 MelonLoader\ 가 있어야 한다.
 /// Mono 와 IL2CPP 는 같은 zip 을 쓰고, 갈리는 것은 비트수뿐이다.
 /// </summary>
 /// <param name="Files">zip 안의 파일 항목(폴더 제외). 경로 구분자는 '/'.</param>
@@ -60,7 +60,7 @@ public sealed record MelonOutcome(MelonPlan Plan, string? Error);
 /// <summary>
 /// 게임 폴더에 MelonLoader 배포 zip 을 푼다. 이 도구에서 게임 폴더에 파일을 쓰는 유일한 곳이다.
 /// <list type="bullet">
-/// <item>기존 파일은 덮어쓰지 않는다. 교체할 때만 version.dll·dobby.dll·NOTICE.txt·MelonLoader\ 를 바꾸고, Mods·UserData 등은 남긴다.</item>
+/// <item>기존 파일은 덮어쓰지 않는다. 교체할 때만 version.dll·winhttp.dll·dobby.dll·NOTICE.txt·MelonLoader\ 를 바꾸고, Mods·UserData 등은 남긴다.</item>
 /// <item>한 게임에서 실패하면 그 게임에 이번에 만든 것을 지우고, 교체하려고 옮겨 둔 옛 설치를 되돌린다.</item>
 /// <item>다 푼 뒤 파일이 모두 있는지 확인한다. 백신이 격리하면 여기서 실패한다.</item>
 /// </list>
@@ -72,10 +72,17 @@ public static class MelonLoaderInstaller
     private static readonly string[] AntiCheatFolders = ["EasyAntiCheat", "BattlEye"];
 
     /// <summary>
+    /// MelonLoader Windows 배포본의 최상위 프록시 DLL 후보.
+    /// v0.7.3 까지는 version.dll, v0.7.4 부터는 winhttp.dll 이 기본 프록시다.
+    /// </summary>
+    private static readonly string[] ProxyDlls = ["version.dll", "winhttp.dll"];
+
+    /// <summary>
     /// 교체할 때 옛 설치에서 바꾸는 최상위 파일. MelonLoader\ 폴더도 함께 바꾼다.
     /// 0.6.x zip 은 루트에 dobby.dll·NOTICE.txt 를 두고 0.7.x 는 두지 않으므로, 둘 다 MelonLoader 것으로 보고 치운다.
+    /// v0.7.3 은 version.dll, v0.7.4 는 winhttp.dll 을 쓰므로 버전 간 교체 때 둘 다 치워 겹치지 않게 한다.
     /// </summary>
-    private static readonly string[] ReplacedRootFiles = ["version.dll", "dobby.dll", "NOTICE.txt"];
+    private static readonly string[] ReplacedRootFiles = ["version.dll", "winhttp.dll", "dobby.dll", "NOTICE.txt"];
 
     /// <summary>설치가 끝나면 만들어 두는 폴더. 모드를 바로 넣을 수 있게 한다.</summary>
     private static readonly string[] ModFolders = ["Mods", "Plugins", "UserData"];
@@ -112,26 +119,26 @@ public static class MelonLoaderInstaller
     }
 
     /// <summary>
-    /// zip 이 MelonLoader 배포본인지 확인하고, version.dll 로 비트수를 읽는다. 파일 이름에 기대지 않는다.
+    /// zip 이 MelonLoader 배포본인지 확인하고, 프록시 DLL(version.dll 또는 winhttp.dll)로 비트수를 읽는다. 파일 이름에 기대지 않는다.
     /// <paramref name="version"/> 을 주지 않으면 zip 안의 MelonLoader.dll 에서 읽는다.
     /// </summary>
     public static MelonPackage OpenPackage(string zipPath, Version? version = null)
     {
         using var zip = ZipFile.OpenRead(zipPath);
         var names = zip.Entries.Select(e => EntryName(e.FullName)).ToList();
-        var proxy = zip.Entries.FirstOrDefault(e => EntryName(e.FullName).Equals("version.dll", StringComparison.OrdinalIgnoreCase));
+        var proxy = zip.Entries.FirstOrDefault(e => ProxyDlls.Contains(EntryName(e.FullName), StringComparer.OrdinalIgnoreCase));
         if (proxy is null || !names.Any(n => n.StartsWith("MelonLoader/", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException(
-                $"MelonLoader 배포 zip 이 아닙니다 — 최상위에 version.dll 과 MelonLoader 폴더가 있어야 합니다: {Path.GetFileName(zipPath)}");
+                $"MelonLoader 배포 zip 이 아닙니다 — 최상위에 version.dll 또는 winhttp.dll 과 MelonLoader 폴더가 있어야 합니다: {Path.GetFileName(zipPath)}");
 
-        // 압축 해제 스트림은 탐색할 수 없으므로 메모리로 옮겨 읽는다. version.dll 은 작다.
+        // 압축 해제 스트림은 탐색할 수 없으므로 메모리로 옮겨 읽는다. 프록시 DLL 을 디스크에 쓰지 않는다.
         using var buffer = new MemoryStream();
         using (var entry = proxy.Open()) entry.CopyTo(buffer);
         buffer.Position = 0;
 
         var arch = ReadArch(buffer);
         if (arch == PeArch.Unknown)
-            throw new InvalidDataException($"version.dll 의 비트수를 읽지 못했습니다: {Path.GetFileName(zipPath)}");
+            throw new InvalidDataException($"{EntryName(proxy.FullName)} 의 비트수를 읽지 못했습니다: {Path.GetFileName(zipPath)}");
 
         return new MelonPackage(zipPath, arch, names.Where(n => n.Length > 0 && !n.EndsWith('/')).ToList(),
             version ?? ReadZipVersion(zip));
@@ -198,8 +205,8 @@ public static class MelonLoaderInstaller
         // 대표로 잡힌 경우가 있었다(The Long Dark → tld_dlc\wintermute). 판별은 그대로 두고 설치만 건너뛴다.
         if (game.Selection.Confidence == "low") return Result(MelonSkip.UncertainPlayer);
         if (HasDir(target, "BepInEx") || HasFile("doorstop_config.ini")) return Result(MelonSkip.BepInEx);
-        // MelonLoader\ 없이 version.dll 만 있으면 다른 모드의 프록시일 수 있다. 교체도 하지 않는다.
-        if (!hasInstall && HasFile("version.dll")) return Result(MelonSkip.ForeignVersionDll);
+        // MelonLoader\ 없이 version.dll·winhttp.dll 만 있으면 다른 모드의 프록시일 수 있다. 교체도 하지 않는다.
+        if (!hasInstall && ProxyDlls.Any(HasFile)) return Result(MelonSkip.ForeignVersionDll);
         if (AntiCheatFolders.Any(a => HasDir(target, a) || HasDir(game.InstallDir, a))) return Result(MelonSkip.AntiCheat);
 
         PeArch arch;
@@ -421,7 +428,7 @@ public static class MelonLoaderInstaller
         MelonSkip.NoExecutable => "대표 실행 파일을 찾지 못함",
         MelonSkip.UncertainPlayer => "대표 실행 파일이 확실하지 않음 — 직접 설치 권장",
         MelonSkip.BepInEx => "BepInEx 설치됨",
-        MelonSkip.ForeignVersionDll => "MelonLoader 가 아닌 version.dll 있음",
+        MelonSkip.ForeignVersionDll => "MelonLoader 가 아닌 프록시 DLL(version.dll·winhttp.dll) 있음",
         MelonSkip.AntiCheat => "안티치트 폴더 있음 (EasyAntiCheat·BattlEye)",
         MelonSkip.UnknownArch => "실행 파일 비트수를 읽지 못함",
         MelonSkip.NotAutoTarget => "구형 레거시 Mono — 자동 설치 대상 아님 (「zip 직접 선택…」으로는 설치 가능)",
@@ -448,7 +455,7 @@ public static class MelonLoaderInstaller
         var groups = string.Join(" · ", ready.GroupBy(p => (Version: VersionOf(p.Package), p.Arch))
             .OrderByDescending(g => g.Count()).Select(g => $"{g.Key.Version} {Describe(g.Key.Arch)} {g.Count()}"));
         text.AppendLine($"설치 대상 {ready.Count}개" + (ready.Count > 0 ? $" ({groups})" : ""));
-        if (replacing > 0) text.AppendLine($"그중 교체 {replacing}개 — version.dll·dobby.dll·NOTICE.txt·MelonLoader 폴더만 바꾸고 Mods·UserData 등은 그대로 둡니다.");
+        if (replacing > 0) text.AppendLine($"그중 교체 {replacing}개 — version.dll·winhttp.dll·dobby.dll·NOTICE.txt·MelonLoader 폴더만 바꾸고 Mods·UserData 등은 그대로 둡니다.");
         text.AppendLine("각 게임의 실행 파일 옆에 풉니다. 그 밖의 기존 파일은 덮어쓰지 않습니다.");
         text.AppendLine();
 

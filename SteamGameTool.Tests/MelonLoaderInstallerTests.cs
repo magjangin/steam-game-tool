@@ -32,12 +32,14 @@ public class MelonLoaderInstallerTests : IDisposable
         return bytes;
     }
 
-    /// <summary>실제 배포본과 같은 모양의 zip: 최상위 version.dll + MelonLoader\ + 기타 파일.</summary>
-    private string Zip(ushort machine, params string[] extraFiles)
+    /// <summary>실제 배포본과 같은 모양의 zip: 최상위 프록시 DLL(version.dll 또는 winhttp.dll) + MelonLoader\ + 기타 파일.</summary>
+    private string Zip(ushort machine, params string[] extraFiles) => ZipWithProxy(machine, "version.dll", extraFiles);
+
+    private string ZipWithProxy(ushort machine, string proxyDll, params string[] extraFiles)
     {
         var path = Path.Combine(_zipDir, $"MelonLoader.{machine:X}.{Guid.NewGuid():N}.zip");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
-        using (var s = zip.CreateEntry("version.dll").Open()) s.Write(Pe(machine));
+        using (var s = zip.CreateEntry(proxyDll).Open()) s.Write(Pe(machine));
         zip.CreateEntry("MelonLoader/");
         using (var s = zip.CreateEntry("MelonLoader/net6/MelonLoader.dll").Open()) s.Write([1, 2, 3]);
         foreach (var extra in extraFiles) zip.CreateEntry(extra).Open().Dispose();
@@ -107,6 +109,7 @@ public class MelonLoaderInstallerTests : IDisposable
     [InlineData(MelonSkip.BepInEx, "BepInEx/")]
     [InlineData(MelonSkip.BepInEx, "doorstop_config.ini")]
     [InlineData(MelonSkip.ForeignVersionDll, "version.dll")]
+    [InlineData(MelonSkip.ForeignVersionDll, "winhttp.dll")]
     [InlineData(MelonSkip.AntiCheat, "EasyAntiCheat/")]
     public void SkipsGamesThatAlreadyHaveSomethingInPlace(MelonSkip expected, string existing)
     {
@@ -350,12 +353,58 @@ public class MelonLoaderInstallerTests : IDisposable
     }
 
     [Fact]
-    public void ReplaceNeverTouchesVersionDllWithoutMelonLoaderFolder()
+    public void SupportsWinhttpProxyAndReplacesOldVersionDll()
+    {
+        var package = MelonLoaderInstaller.OpenPackage(ZipWithProxy(X64, "winhttp.dll"), StrictVersion);
+        Assert.Equal(PeArch.X64, package.Arch);
+
+        var target = Mismatched("Gv");
+        var plan = MelonLoaderInstaller.PlanAuto([target], Releases, [package], replace: true).Single();
+        Assert.Equal(MelonSkip.None, plan.Skip);
+        Assert.True(plan.Replaces);
+
+        var outcome = Assert.Single(MelonLoaderInstaller.InstallAll([plan]));
+        Assert.Null(outcome.Error);
+        var dir = target.Game.InstallDir;
+        Assert.False(File.Exists(Path.Combine(dir, "version.dll")));
+        Assert.Equal(Pe(X64), File.ReadAllBytes(Path.Combine(dir, "winhttp.dll")));
+        Assert.True(File.Exists(Path.Combine(dir, "MelonLoader", "net6", "MelonLoader.dll")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(dir, "Mods", "MyMod.dll")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(dir, "*.replaced-*"));
+    }
+
+    [Fact]
+    public void ReplaceNeverTouchesProxyDllWithoutMelonLoaderFolder()
     {
         var gv = Game("Gv", X64, "Gv_Data/Managed/Assembly-CSharp.dll", "MonoBleedingEdge/", "Gv.exe", "version.dll");
         var plan = MelonLoaderInstaller.PlanAuto([MelonLoaderInstaller.Inspect(gv)], Releases,
             [MelonLoaderInstaller.OpenPackage(Zip(X64), StrictVersion)], replace: true).Single();
         Assert.Equal(MelonSkip.ForeignVersionDll, plan.Skip);
+
+        var gvWinhttp = Game("GvWinhttp", X64, "GvWinhttp_Data/Managed/Assembly-CSharp.dll", "MonoBleedingEdge/", "GvWinhttp.exe", "winhttp.dll");
+        var winhttpPlan = MelonLoaderInstaller.PlanAuto([MelonLoaderInstaller.Inspect(gvWinhttp)], Releases,
+            [MelonLoaderInstaller.OpenPackage(ZipWithProxy(X64, "winhttp.dll"), StrictVersion)], replace: true).Single();
+        Assert.Equal(MelonSkip.ForeignVersionDll, winhttpPlan.Skip);
+    }
+
+    [Fact]
+    public void FailedWinhttpReplacementRestoresOldVersionDll()
+    {
+        var target = Mismatched("Gv");
+        var package = MelonLoaderInstaller.OpenPackage(ZipWithProxy(X64, "winhttp.dll", "zz/late.txt"), StrictVersion);
+        var plan = MelonLoaderInstaller.PlanAuto([target], Releases, [package], replace: true).Single();
+        Assert.True(plan.Replaces);
+        var late = Path.Combine(target.Game.InstallDir, "zz", "late.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(late)!);
+        File.WriteAllText(late, "mine");
+
+        var outcome = Assert.Single(MelonLoaderInstaller.InstallAll([plan]));
+        Assert.NotNull(outcome.Error);
+        var dir = target.Game.InstallDir;
+        Assert.Equal("old proxy", File.ReadAllText(Path.Combine(dir, "version.dll")));
+        Assert.False(File.Exists(Path.Combine(dir, "winhttp.dll")));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(dir, "MelonLoader", "old-marker.txt")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(dir, "*.replaced-*"));
     }
 
     [Fact]

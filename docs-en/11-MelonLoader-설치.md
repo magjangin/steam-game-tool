@@ -55,9 +55,9 @@ The installed version is read from `ProductVersion` (falling back to `FileVersio
 - **CI (nightly) builds are treated as pre-release test builds of the same stable version number** (`MelonVersions.AtLeast`). Ordering is `0.7.3-ci.2497 < 0.7.3 < 0.8.0-ci.2548`. Furthermore, **auto-install rules are satisfied only by stable releases** (`MelonRequirement.IsSatisfiedBy`). Any CI build regardless of version number is a replacement target, so even `0.8.0-ci` is replaced by the latest stable release (currently `0.7.3`)—the user decided to standardize all games on stable releases (2026-09-21).
   - CI builds put the build number in the fourth segment of the DLL version (`0.7.3.2497`), while stable releases have `0` (`0.7.3.0`, verified from v0.7.1 & v0.7.3 zips). The confirmation dialog displays it as `0.7.3-ci.2497` matching MelonLoader logs.
   - Previously `0.7.3.2497` was compared as higher than `0.7.3`, causing 46 games with 0.7.3 CI builds (Halchemist, etc.) not to be replaced (2026-09-21, reported by user).
-- **When replacing**, only `version.dll`, `dobby.dll`, `NOTICE.txt`, and `MelonLoader\` are swapped; `Mods`, `Plugins`, `UserData`, and `UserLibs` are kept intact. 0.6.x zips place `dobby.dll` and `NOTICE.txt` at the root while 0.7.x zips do not, so both are treated as MelonLoader files and cleaned up.
+- **When replacing**, only `version.dll`, `winhttp.dll`, `dobby.dll`, `NOTICE.txt`, and `MelonLoader\` are swapped; `Mods`, `Plugins`, `UserData`, and `UserLibs` are kept intact. 0.6.x zips place `dobby.dll` and `NOTICE.txt` at the root, while v0.7.3 and earlier use `version.dll` and v0.7.4+ use `winhttp.dll`; all are treated as MelonLoader files and cleaned up across version changes.
 - Before replacing, old files are moved to `*.replaced-xxxxxxxx` instead of deleted—deleted if the new install succeeds, restored if it fails.
-- If `version.dll` exists without `MelonLoader\`, it is skipped even when replacement is on, because it may be another mod's proxy.
+- If `version.dll` or `winhttp.dll` exists without `MelonLoader\`, it is skipped even when replacement is on, because it may be another mod's proxy.
 
 ## GitHub Downloads
 
@@ -72,8 +72,8 @@ The installed version is read from `ProductVersion` (falling back to `FileVersio
 
 ## Zip
 
-- The zip root must contain `version.dll` and `MelonLoader/`. Source code zips (whose top level is a `MelonLoader-<version>/` folder, such as `MelonLoader-0.6.5.1.zip`) are rejected.
-- Bitness is read from the PE header of `version.dll` inside the zip, not from the filename. Selecting two zips of the same bitness is rejected.
+- The zip root must contain `version.dll` (v0.7.3 or earlier) or `winhttp.dll` (v0.7.4+) and `MelonLoader/`. Source code zips (whose top level is a `MelonLoader-<version>/` folder, such as `MelonLoader-0.6.5.1.zip`) are rejected.
+- Bitness is read from the PE header of the proxy DLL (`version.dll` or `winhttp.dll`) inside the zip, not from the filename. Selecting two zips of the same bitness is rejected.
 - Version comes from the release tag in auto install, or from `MelonLoader.dll` inside the zip when chosen manually.
 - Mono and IL2CPP use the same zip. On IL2CPP games, MelonLoader downloads its required files on first launch.
 
@@ -91,7 +91,7 @@ Evaluated top-to-bottom; only the first matching reason is shown:
 | `대표 실행 파일을 찾지 못함` (Representative executable not found) | Representative player has no `<name>.exe` next to `<name>_Data` (e.g., Chrono Ark's exe is separately in `x64\Master\`) |
 | `대표 실행 파일이 확실하지 않음` (Representative executable uncertain) | Representative player confidence is `low` — selected by size/path tiebreak or bundled build |
 | `BepInEx 설치됨` (BepInEx installed) | `BepInEx\` folder or `doorstop_config.ini` exists |
-| `MelonLoader가 아닌 version.dll 있음` (Non-MelonLoader `version.dll` exists) | `version.dll` exists without `MelonLoader\` |
+| `MelonLoader 가 아닌 프록시 DLL(version.dll·winhttp.dll) 있음` (Non-MelonLoader proxy DLL exists) | `version.dll` or `winhttp.dll` exists without `MelonLoader\` |
 | `안티치트 폴더 있음` (Anti-cheat folder present) | `EasyAntiCheat\` or `BattlEye\` in target folder or install root |
 | `실행 파일 비트수를 읽지 못함` (Could not read exe bitness) | Exe is not an x86 or x64 PE |
 | `구형 레거시 Mono — 자동 설치 대상 아님` (Old legacy Mono — not auto-install target) | Old legacy Mono (`HasLegacyMono`) during auto install; does not apply to `zip 직접 선택…` |
@@ -107,7 +107,7 @@ Why "traces of removed MelonLoader" is skipped: `UserLibs\` is created on MelonL
 
 ## Safeguards
 
-- **Never overwrites.** Files are created with `FileMode.CreateNew`. Targets for replacement (`version.dll`, `dobby.dll`, `NOTICE.txt`, `MelonLoader\`) are moved aside beforehand.
+- **Never overwrites.** Files are created with `FileMode.CreateNew`. Targets for replacement (`version.dll`, `winhttp.dll`, `dobby.dll`, `NOTICE.txt`, `MelonLoader\`) are moved aside beforehand.
 - **Verifies after extraction.** Checks that every file from the zip exists in the target folder; if any is missing, reports `"백신(Windows Defender 등)이 격리했을 가능성"` ("Possibly quarantined by antivirus such as Windows Defender") and treats it as a failure.
 - **Rolls back on failure.** Deletes files and empty folders newly created for that game and restores the moved previous install. If anything cannot be rolled back, lists the path in the error message. Installation proceeds to remaining games.
 - **Never escapes the zip root.** Fails if any zip entry points outside the target folder.
@@ -117,7 +117,7 @@ Why "traces of removed MelonLoader" is skipped: `UserLibs\` is created on MelonL
 
 ## Removal
 
-This tool has no uninstall feature. Simply delete `version.dll` and `MelonLoader\` from the game folder.
+This tool has no uninstall feature. Simply delete the proxy DLL (`version.dll` or `winhttp.dll`) and `MelonLoader\` from the game folder.
 
 ## Differences from `muse dash tool`
 
@@ -127,7 +127,7 @@ This tool has no uninstall feature. Simply delete `version.dll` and `MelonLoader
 | Version | User picks from combo box | Chosen per game by rule (manual zip also supported) |
 | Asset lookup | Zip whose name contains `x64` | Strictly `MelonLoader.x64.zip` / `x86.zip` |
 | Existing install | Always deletes and reinstalls | Replaces only when differing from rule (on by default, toggleable); moves aside and rolls back on failure |
-| `version.dll` | Always deletes | Replaces only when `MelonLoader\` is also present |
+| `version.dll`·`winhttp.dll` | Always deletes | Replaces only when `MelonLoader\` is also present |
 | Download | Downloads to temp folder and deletes each time | Kept in cache and reused; verifies size (+ SHA-512 if available) |
 | Post-install check & `Mods` folder creation | Yes | Adopted the same approach |
 

@@ -55,9 +55,9 @@
 - **CI（nightly）构建视为同版本号正式版的测试版**（`MelonVersions.AtLeast`）。顺序为 `0.7.3-ci.2497 < 0.7.3 < 0.8.0-ci.2548`。并且**自动安装规则只接受正式发布版**（`MelonRequirement.IsSatisfiedBy`）。无论版本号是多少，CI 构建都属于替换对象，因此 `0.8.0-ci` 也会被替换为最新正式版（目前为 `0.7.3`）—— 用户决定将所有游戏统一为正式版（2026-09-21）。
   - CI 构建在 DLL 版本第四段写入构建号（`0.7.3.2497`），正式发布版为 0（`0.7.3.0`，已在 v0.7.1・v0.7.3 zip 中确认）。确认窗口会与 MelonLoader 日志一致地显示为 `0.7.3-ci.2497`。
   - 以前曾把 `0.7.3.2497` 判成高于 `0.7.3`，导致装有 0.7.3 CI 构建的 46 款游戏（Halchemist 等）未被替换（2026-09-21，用户指出）。
-- **替换**时只更换 `version.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\`，保留 `Mods`、`Plugins`、`UserData`、`UserLibs`。0.6.x zip 会在根目录放 `dobby.dll`・`NOTICE.txt`，而 0.7.x zip 没有，因此两者都会被视为 MelonLoader 文件一并清理。
+- **替换**时只更换 `version.dll`、`winhttp.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\`，保留 `Mods`、`Plugins`、`UserData`、`UserLibs`。0.6.x zip 会在根目录放 `dobby.dll`・`NOTICE.txt`，v0.7.3 及更早版本使用 `version.dll`、v0.7.4 起使用 `winhttp.dll`，因此均视为 MelonLoader 文件并在跨版本替换时一并清理。
 - 替换前不会直接删除旧文件，而是先移为 `*.replaced-xxxxxxxx`。新安装成功后再删；失败则还原回去。
-- 若没有 `MelonLoader\` 只有 `version.dll`，即使开启替换也会跳过，因为它可能是其他模组的代理 DLL。
+- 若没有 `MelonLoader\` 只有 `version.dll` 或 `winhttp.dll`，即使开启替换也会跳过，因为它可能是其他模组的代理 DLL。
 
 ## GitHub 下载
 
@@ -72,8 +72,8 @@
 
 ## zip
 
-- zip 顶层必须包含 `version.dll` 与 `MelonLoader/`。拒绝源码 zip（如 `MelonLoader-0.6.5.1.zip` 这类顶层为 `MelonLoader-<version>/` 文件夹的包）。
-- 位数从 zip 内 `version.dll` 的 PE 头读取，而不是看文件名。若选中两个相同位数的 zip 则拒绝。
+- zip 顶层必须包含 `version.dll`（v0.7.3 及更早）或 `winhttp.dll`（v0.7.4+）与 `MelonLoader/`。拒绝源码 zip（如 `MelonLoader-0.6.5.1.zip` 这类顶层为 `MelonLoader-<version>/` 文件夹的包）。
+- 位数从 zip 内代理 DLL（`version.dll` 或 `winhttp.dll`）的 PE 头读取，而不是看文件名。若选中两个相同位数的 zip 则拒绝。
 - 版本在自动安装时取自发布标签，手动选择 zip 时取自 zip 内的 `MelonLoader.dll`。
 - Mono 与 IL2CPP 共用同一个 zip。IL2CPP 游戏会在首次启动时由 MelonLoader 自行下载所需文件。
 
@@ -91,7 +91,7 @@
 | `대표 실행 파일을 찾지 못함`（未找到代表可执行文件） | 代表 Player 的 `<名称>_Data` 旁没有 `<名称>.exe`（例：Chrono Ark 的 exe 单独位于 `x64\Master\`） |
 | `대표 실행 파일이 확실하지 않음`（代表可执行文件不确定） | 代表 Player 选择可信度为 `low` —— 按大小或路径顺序选出的候选，或捆绑构建 |
 | `BepInEx 설치됨`（已安装 BepInEx） | 存在 `BepInEx\` 文件夹或 `doorstop_config.ini` |
-| `MelonLoader가 아닌 version.dll 있음`（存在非 MelonLoader 的 `version.dll`） | 没有 `MelonLoader\` 却存在 `version.dll` |
+| `MelonLoader 가 아닌 프록시 DLL(version.dll·winhttp.dll) 있음`（存在非 MelonLoader 的代理 DLL） | 没有 `MelonLoader\` 却存在 `version.dll` 或 `winhttp.dll` |
 | `안티치트 폴더 있음`（存在反作弊文件夹） | 目标文件夹或安装根目录存在 `EasyAntiCheat\` 或 `BattlEye\` |
 | `실행 파일 비트수를 읽지 못함`（无法读取可执行文件位数） | exe 不是 x86・x64 PE |
 | `구형 레거시 Mono — 자동 설치 대상 아님`（旧式遗留 Mono — 非自动安装对象） | 自动安装中的旧式遗留 Mono（`HasLegacyMono`）；`zip 직접 선택…` 不适用 |
@@ -107,7 +107,7 @@
 
 ## 安全机制
 
-- **不直接覆盖。** 文件以 `FileMode.CreateNew` 创建；替换目标（`version.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\`）会事先移走。
+- **不直接覆盖。** 文件以 `FileMode.CreateNew` 创建；替换目标（`version.dll`、`winhttp.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\`）会事先移走。
 - **全部解压后再核验。** 检查 zip 的文件是否全部出现在目标文件夹中；若有缺失则提示 `백신(Windows Defender 등)이 격리했을 가능성`（可能被杀毒软件（如 Windows Defender）隔离）并按失败处理。
 - **失败则回滚。** 删除本次为该游戏新建的文件和空文件夹，并将移走的旧安装放回原位。若有未能还原的项，会在报错信息中列出路径。其余游戏继续安装。
 - **绝不越出 zip 根目录。** 若 zip 中有指向目标文件夹之外的条目则按失败处理。
@@ -117,7 +117,7 @@
 
 ## 移除
 
-本工具没有卸载功能。从游戏文件夹中删除 `version.dll` 和 `MelonLoader\` 即可。
+本工具没有卸载功能。从游戏文件夹中删除代理 DLL（`version.dll` 或 `winhttp.dll`）和 `MelonLoader\` 即可。
 
 ## 与 `muse dash tool` 的不同之处
 
@@ -127,7 +127,7 @@
 | 版本 | 用户从下拉框选择 | 按每款游戏的规则选择（也可手动选 zip） |
 | 资产查找 | 名称含 `x64` 的 zip | 严格为 `MelonLoader.x64.zip` / `x86.zip` |
 | 现有安装 | 总是先删再装 | 仅在与规则不符时替换（默认开启，可关闭）；先移走，失败则回滚 |
-| `version.dll` | 总是删除 | 仅在 `MelonLoader\` 一同存在时替换 |
+| `version.dll`·`winhttp.dll` | 总是删除 | 仅在 `MelonLoader\` 一同存在时替换 |
 | 下载 | 每次下到临时文件夹再删除 | 放入缓存复用，核对大小（若有 `.sha512` 则校验 SHA-512） |
 | 安装后核验・创建 `Mods` 等文件夹 | 有 | 采用相同方式引入 |
 

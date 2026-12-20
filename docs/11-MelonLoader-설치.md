@@ -53,9 +53,9 @@
 - **CI(nightly) 빌드는 같은 번호 정식 릴리스의 시험판으로 봅니다**(`MelonVersions.AtLeast`). 순서는 `0.7.3-ci.2497 < 0.7.3 < 0.8.0-ci.2548`입니다. 그리고 **자동 설치 규칙은 정식 릴리스만 만족합니다**(`MelonRequirement.IsSatisfiedBy`). CI 빌드는 번호와 상관없이 교체 대상이라, 0.8.0-ci도 최신 정식판(지금은 0.7.3)으로 바뀝니다. 사용자가 모든 게임을 정식판으로 맞추기로 했습니다(2026-09-21).
   - CI 빌드는 DLL 버전의 네 번째 자리가 빌드 번호입니다(`0.7.3.2497`). 정식 릴리스는 0입니다(`0.7.3.0`, v0.7.1·v0.7.3 zip에서 확인). 확인 창에는 MelonLoader 로그와 같이 `0.7.3-ci.2497`로 표시합니다.
   - 전에는 `0.7.3.2497`을 `0.7.3`보다 높은 버전으로 비교했습니다. 그래서 Halchemist 등 0.7.3 CI 빌드가 깔린 46개가 교체되지 않았습니다(2026-09-21, 사용자 지적).
-- **교체**할 때는 `version.dll`, `dobby.dll`, `NOTICE.txt`, `MelonLoader\`만 바꿉니다. `Mods`, `Plugins`, `UserData`, `UserLibs`는 그대로 둡니다. 0.6.x zip은 루트에 `dobby.dll`·`NOTICE.txt`를 두지만 0.7.x zip에는 없어서, 둘 다 MelonLoader 것으로 보고 치웁니다.
+- **교체**할 때는 `version.dll`, `winhttp.dll`, `dobby.dll`, `NOTICE.txt`, `MelonLoader\`만 바꿉니다. `Mods`, `Plugins`, `UserData`, `UserLibs`는 그대로 둡니다. 0.6.x zip은 루트에 `dobby.dll`·`NOTICE.txt`를 두고 0.7.3 이하/0.7.4 이상은 각각 `version.dll`·`winhttp.dll`을 쓰므로, 모두 MelonLoader 것으로 보고 버전 간 교체 때 치웁니다.
 - 교체 전에 옛 파일을 지우지 않고 `*.replaced-xxxxxxxx`로 옮겨 둡니다. 새 설치가 성공하면 지우고, 실패하면 되돌립니다.
-- `MelonLoader\` 없이 `version.dll`만 있으면, 교체를 켜도 건너뜁니다. 다른 모드의 프록시일 수 있기 때문입니다.
+- `MelonLoader\` 없이 `version.dll`이나 `winhttp.dll`만 있으면, 교체를 켜도 건너뜁니다. 다른 모드의 프록시일 수 있기 때문입니다.
 
 ## GitHub 다운로드
 
@@ -70,8 +70,8 @@
 
 ## zip
 
-- zip 최상위에 `version.dll`과 `MelonLoader/`가 있어야 합니다. 소스 코드 zip(`MelonLoader-0.6.5.1.zip`처럼 최상위가 `MelonLoader-<버전>/` 폴더인 것)은 거부합니다.
-- 비트수는 파일 이름이 아니라 zip 안 `version.dll`의 PE 헤더에서 읽습니다. 같은 비트수 zip을 두 개 고르면 거부합니다.
+- zip 최상위에 `version.dll`(v0.7.3 이하) 또는 `winhttp.dll`(v0.7.4 이상)과 `MelonLoader/`가 있어야 합니다. 소스 코드 zip(`MelonLoader-0.6.5.1.zip`처럼 최상위가 `MelonLoader-<버전>/` 폴더인 것)은 거부합니다.
+- 비트수는 파일 이름이 아니라 zip 안 프록시 DLL(`version.dll` 또는 `winhttp.dll`)의 PE 헤더에서 읽습니다. 같은 비트수 zip을 두 개 고르면 거부합니다.
 - 버전은 자동 설치에서는 릴리스 태그에서, 직접 고른 zip에서는 zip 안 `MelonLoader.dll`에서 읽습니다.
 - Mono와 IL2CPP는 같은 zip을 씁니다. IL2CPP 게임은 첫 실행 때 MelonLoader가 직접 필요한 파일을 내려받습니다.
 
@@ -89,7 +89,7 @@
 | 대표 실행 파일을 찾지 못함 | 대표 플레이어에 `<이름>_Data` 옆 `<이름>.exe`가 없음 (예: Chrono Ark는 exe가 `x64\Master\`에 따로 있음) |
 | 대표 실행 파일이 확실하지 않음 | 대표 플레이어 선택 신뢰도가 `low` — 크기나 경로 순서로 고른 후보이거나 번들 빌드 |
 | BepInEx 설치됨 | `BepInEx\` 폴더 또는 `doorstop_config.ini` |
-| MelonLoader가 아닌 version.dll 있음 | `MelonLoader\` 없이 `version.dll`만 있음 |
+| MelonLoader가 아닌 프록시 DLL(version.dll·winhttp.dll) 있음 | `MelonLoader\` 없이 `version.dll` 또는 `winhttp.dll`만 있음 |
 | 안티치트 폴더 있음 | 대상 폴더나 설치 루트에 `EasyAntiCheat\` 또는 `BattlEye\` |
 | 실행 파일 비트수를 읽지 못함 | exe가 x86·x64 PE가 아님 |
 | 구형 레거시 Mono — 자동 설치 대상 아님 | 자동 설치에서 구형 레거시 Mono(`HasLegacyMono`). 「zip 직접 선택…」에서는 해당 없음 |
@@ -107,7 +107,7 @@ The Long Dark는 `tld_dlc\wintermute`, CUSTOM ORDER MAID 3D2 It's a Night Magic�
 
 ## 안전장치
 
-- **덮어쓰지 않습니다.** 파일은 `FileMode.CreateNew`로 만듭니다. 교체 대상(`version.dll`, `dobby.dll`, `NOTICE.txt`, `MelonLoader\`)은 미리 옮겨 둡니다.
+- **덮어쓰지 않습니다.** 파일은 `FileMode.CreateNew`로 만듭니다. 교체 대상(`version.dll`, `winhttp.dll`, `dobby.dll`, `NOTICE.txt`, `MelonLoader\`)은 미리 옮겨 둡니다.
 - **다 풀고 나서 확인합니다.** zip의 파일이 모두 대상 폴더에 있는지 확인합니다. 빠진 게 있으면 "백신(Windows Defender 등)이 격리했을 가능성"을 안내하고 실패로 처리합니다.
 - **실패하면 되돌립니다.** 그 게임에 이번에 새로 만든 파일과 빈 폴더를 지우고, 옮겨 둔 옛 설치를 제자리로 돌립니다. 되돌리지 못한 것이 있으면 오류 메시지에 경로를 적습니다. 다른 게임의 설치는 계속됩니다.
 - **zip 밖으로 나가지 않습니다.** 대상 폴더 밖을 가리키는 zip 항목이 있으면 실패로 처리합니다.
@@ -117,7 +117,7 @@ The Long Dark는 `tld_dlc\wintermute`, CUSTOM ORDER MAID 3D2 It's a Night Magic�
 
 ## 제거
 
-이 도구에는 제거 기능이 없습니다. 게임 폴더에서 `version.dll`과 `MelonLoader\`를 지우면 됩니다.
+이 도구에는 제거 기능이 없습니다. 게임 폴더에서 프록시 DLL(`version.dll` 또는 `winhttp.dll`)과 `MelonLoader\`를 지우면 됩니다.
 
 ## muse dash tool과 다른 점
 
@@ -127,7 +127,7 @@ The Long Dark는 `tld_dlc\wintermute`, CUSTOM ORDER MAID 3D2 It's a Night Magic�
 | 버전 | 사용자가 콤보에서 고름 | 게임마다 규칙으로 고름 (직접 zip도 가능) |
 | 에셋 찾기 | 이름에 `x64`가 들어간 zip | 이름이 정확히 `MelonLoader.x64.zip` / `x86.zip` |
 | 기존 설치 | 항상 지우고 새로 설치 | 규칙과 다를 때만 교체(기본 켜짐, 끌 수 있음). 옮겨 뒀다가 실패하면 되돌림 |
-| `version.dll` | 항상 지움 | `MelonLoader\`가 함께 있을 때만 교체 |
+| `version.dll`·`winhttp.dll` | 항상 지움 | `MelonLoader\`가 함께 있을 때만 교체 |
 | 다운로드 | 매번 임시 폴더에 받고 지움 | 캐시에 두고 다시 씀, 크기 대조(+ `.sha512`가 있으면 SHA-512) |
 | 설치 후 검증 · Mods 등 폴더 만들기 | 있음 | 같은 방식으로 가져옴 |
 

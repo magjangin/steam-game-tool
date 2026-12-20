@@ -55,9 +55,9 @@
 - **CI（nightly）ビルドは同番号の正式リリースの試験版とみなします**（`MelonVersions.AtLeast`）。順序は `0.7.3-ci.2497 < 0.7.3 < 0.8.0-ci.2548` です。そして **自動インストールルールは正式リリースのみが満たします**（`MelonRequirement.IsSatisfiedBy`）。CI ビルドは番号に関係なく置き換え対象になるため、`0.8.0-ci` も最新正式版（現在は `0.7.3`）に置き換わります。ユーザーがすべてのゲームを正式版に揃えることにしました（2026-09-21）。
   - CI ビルドは DLL バージョンの 4 番目の桁がビルド番号です（`0.7.3.2497`）。正式リリースは 0 です（`0.7.3.0`、v0.7.1・v0.7.3 zip で確認）。確認ウィンドウには MelonLoader ログと同様に `0.7.3-ci.2497` と表示します。
   - 以前は `0.7.3.2497` を `0.7.3` より高いバージョンと比較していました。そのため Halchemist など 0.7.3 CI ビルドが入っていた 46 本が置き換えられませんでした（2026-09-21、ユーザー指摘）。
-- **置き換え**時は `version.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\` のみを入れ替えます。`Mods`、`Plugins`、`UserData`、`UserLibs` はそのまま残します。0.6.x zip はルートに `dobby.dll`・`NOTICE.txt` を置きますが 0.7.x zip にはないため、どちらも MelonLoader のものとみなして片付けます。
+- **置き換え**時は `version.dll`、`winhttp.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\` のみを入れ替えます。`Mods`、`Plugins`、`UserData`、`UserLibs` はそのまま残します。0.6.x zip はルートに `dobby.dll`・`NOTICE.txt` を置き、v0.7.3 以前は `version.dll`、v0.7.4 以降は `winhttp.dll` を使うため、すべて MelonLoader のものとみなしてバージョン間置き換え時に片付けます。
 - 置き換え前に古いファイルを消さず `*.replaced-xxxxxxxx` へ退避します。新しいインストールが成功したら消し、失敗したら元に戻します。
-- `MelonLoader\` なしで `version.dll` だけがあれば、置き換えをオンにしてもスキップします。他 MOD のプロキシである可能性があるためです。
+- `MelonLoader\` なしで `version.dll` または `winhttp.dll` だけがあれば、置き換えをオンにしてもスキップします。他 MOD のプロキシである可能性があるためです。
 
 ## GitHub ダウンロード
 
@@ -72,8 +72,8 @@
 
 ## zip
 
-- zip 最上位に `version.dll` と `MelonLoader/` がなければなりません。ソースコード zip（`MelonLoader-0.6.5.1.zip` のように最上位が `MelonLoader-<version>/` フォルダのもの）は拒否します。
-- ビット数はファイル名ではなく zip 内の `version.dll` の PE ヘッダから読みます。同じビット数の zip を 2 つ選ぶと拒否します。
+- zip 最上位に `version.dll`（v0.7.3 以前）または `winhttp.dll`（v0.7.4 以降）と `MelonLoader/` がなければなりません。ソースコード zip（`MelonLoader-0.6.5.1.zip` のように最上位が `MelonLoader-<version>/` フォルダのもの）は拒否します。
+- ビット数はファイル名ではなく zip 内のプロキシ DLL（`version.dll` または `winhttp.dll`）の PE ヘッダから読みます。同じビット数の zip を 2 つ選ぶと拒否します。
 - バージョンは自動インストールではリリースタグから、手動で選んだ zip では zip 内の `MelonLoader.dll` から読みます。
 - Mono と IL2CPP は同じ zip を使います。IL2CPP ゲームは初回起動時に MelonLoader が必要なファイルを自分でダウンロードします。
 
@@ -91,7 +91,7 @@
 | `대표 실행 파일을 찾지 못함`（代表実行ファイルが見つからない） | 代表プレイヤーに `<名前>_Data` 横の `<名前>.exe` がない（例：Chrono Ark は exe が `x64\Master\` に別配置） |
 | `대표 실행 파일이 확실하지 않음`（代表実行ファイルが不確か） | 代表プレイヤー選択信頼度が `low` — サイズやパス順で選んだ候補かバンドルビルド |
 | `BepInEx 설치됨`（BepInEx インストール済み） | `BepInEx\` フォルダまたは `doorstop_config.ini` |
-| `MelonLoader가 아닌 version.dll 있음`（MelonLoader ではない `version.dll` あり） | `MelonLoader\` なしで `version.dll` のみある |
+| `MelonLoader 가 아닌 프록시 DLL(version.dll·winhttp.dll) 있음`（MelonLoader ではないプロキシ DLL あり） | `MelonLoader\` なしで `version.dll` または `winhttp.dll` のみある |
 | `안티치트 폴더 있음`（アンチチートフォルダあり） | 対象フォルダまたはインストールルートに `EasyAntiCheat\` または `BattlEye\` |
 | `실행 파일 비트수를 읽지 못함`（実行ファイルビット数を読めない） | exe が x86・x64 PE ではない |
 | `구형 레거시 Mono — 자동 설치 대상 아님`（旧式レガシー Mono — 自動インストール対象外） | 自動インストールにおける旧式レガシー Mono（`HasLegacyMono`）。`zip 직접 선택…` では該当せず |
@@ -107,7 +107,7 @@
 
 ## 安全装置
 
-- **上書きしません。** ファイルは `FileMode.CreateNew` で作ります。置き換え対象（`version.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\`）はあらかじめ退避します。
+- **上書きしません。** ファイルは `FileMode.CreateNew` で作ります。置き換え対象（`version.dll`、`winhttp.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\`）はあらかじめ退避します。
 - **すべて展開してから確認します。** zip のファイルがすべて対象フォルダにあるか確認します。欠けがあれば `백신(Windows Defender 등)이 격리했을 가능성`（ウイルス対策ソフト（Windows Defender 等）が隔離した可能性）を案内し失敗として処理します。
 - **失敗したら元に戻します。** そのゲームに今回新しく作ったファイルと空フォルダを消し、退避しておいた古いインストールを元の場所へ戻します。戻せなかったものがあればエラーメッセージにパスを記します。他ゲームのインストールは続きます。
 - **zip の外へ出ません。** 対象フォルダの外を指す zip エントリがあれば失敗として処理します。
@@ -117,7 +117,7 @@
 
 ## 削除
 
-このツールには削除機能がありません。ゲームフォルダから `version.dll` と `MelonLoader\` を消せば済みます。
+このツールには削除機能がありません。ゲームフォルダからプロキシ DLL（`version.dll` または `winhttp.dll`）と `MelonLoader\` を消せば済みます。
 
 ## `muse dash tool` との違い
 
@@ -127,7 +127,7 @@
 | バージョン | ユーザーがコンボから選択 | ゲームごとにルールで選択（直接 zip も可） |
 | アセット探索 | 名前に `x64` が入った zip | 厳密に `MelonLoader.x64.zip` / `x86.zip` |
 | 既存インストール | 常に削除して新規インストール | ルールと異なるときだけ置き換え（既定オン、オフ可）。退避しておき失敗したら戻す |
-| `version.dll` | 常に削除 | `MelonLoader\` が一緒にあるときだけ置き換え |
+| `version.dll`·`winhttp.dll` | 常に削除 | `MelonLoader\` が一緒にあるときだけ置き換え |
 | ダウンロード | 毎回一時フォルダに落として削除 | キャッシュに置いて再利用、サイズ照合（+ `.sha512` があれば SHA-512） |
 | インストール後検証・`Mods` 等フォルダ作成 | あり | 同じ方式で導入 |
 
