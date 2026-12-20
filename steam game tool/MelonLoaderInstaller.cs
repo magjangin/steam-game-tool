@@ -42,8 +42,10 @@ public enum MelonSkip
 /// <param name="HasInstall">대상 폴더에 MelonLoader\ 가 있다.</param>
 /// <param name="Requirement">자동 설치 규칙. null 이면 자동 설치 대상이 아니다(구형 레거시 Mono).</param>
 /// <param name="WasRemoved">MelonLoader\ 는 없는데 MelonLoader 가 만드는 폴더만 남아 있다 = 사용자가 지웠다.</param>
+/// <param name="MissingProxy">MelonLoader\ 는 있는데 최상위 프록시 DLL(version.dll·winhttp.dll)이 둘 다 없다 = 백신 격리 등으로 누락됐다.</param>
 public sealed record MelonTarget(SteamGame Game, string? TargetDir, PeArch Arch, MelonSkip Skip,
-    bool HasInstall, Version? InstalledVersion, MelonRequirement? Requirement, bool WasRemoved = false);
+    bool HasInstall, Version? InstalledVersion, MelonRequirement? Requirement, bool WasRemoved = false,
+    bool MissingProxy = false);
 
 public sealed record MelonPlan(MelonTarget Target, MelonSkip Skip, MelonPackage? Package = null)
 {
@@ -193,13 +195,14 @@ public static class MelonLoaderInstaller
         bool HasFile(string name) => File.Exists(Path.Combine(target, name));
 
         var hasInstall = HasDir(target, "MelonLoader");
+        var missingProxy = hasInstall && !ProxyDlls.Any(HasFile);
         var installed = hasInstall ? MelonVersions.Installed(target) : null;
         // UserLibs 는 MelonLoader 가 처음 실행될 때, Mods·Plugins·UserData 는 설치할 때 생긴다. 로더를 지워도 남는다.
         // 사용자는 모드가 안 되는 게임(Skul, Paper Animal Adventure, Menherarium 등)에서 일부러 지웠다(2026-09-21).
         var wasRemoved = !hasInstall &&
                          (HasDir(target, "UserLibs") || HasDir(target, "UserData") && HasDir(target, "Mods") && HasDir(target, "Plugins"));
         MelonTarget Result(MelonSkip skip, PeArch arch = PeArch.Unknown) =>
-            new(game, target, arch, skip, hasInstall, installed, requirement, wasRemoved);
+            new(game, target, arch, skip, hasInstall, installed, requirement, wasRemoved, missingProxy);
 
         // 신뢰도 low 는 크기·경로 순서로 고른 후보이거나 번들 빌드다. 실측에서 DLC·업데이트 데이터 폴더가
         // 대표로 잡힌 경우가 있었다(The Long Dark → tld_dlc\wintermute). 판별은 그대로 두고 설치만 건너뛴다.
@@ -226,7 +229,7 @@ public static class MelonLoaderInstaller
     {
         var target = Inspect(game);
         var package = packages.FirstOrDefault(p => p.Arch == target.Arch);
-        var installedIsFine = target.InstalledVersion is not null && package?.Version is not null &&
+        var installedIsFine = !target.MissingProxy && target.InstalledVersion is not null && package?.Version is not null &&
                               MelonVersions.Same(target.InstalledVersion, package.Version);
         return Finish(target, package, installedIsFine, replace, MelonSkip.NoPackage);
     }
@@ -236,7 +239,7 @@ public static class MelonLoaderInstaller
         IEnumerable<MelonTarget> targets, IReadOnlyList<MelonRelease> releases, bool replace) =>
         targets
             .Where(t => t.Skip == MelonSkip.None && t.Requirement is not null && !t.WasRemoved &&
-                        (!t.HasInstall || replace && !t.Requirement.IsSatisfiedBy(t.InstalledVersion)))
+                        (!t.HasInstall || replace && (t.MissingProxy || !t.Requirement.IsSatisfiedBy(t.InstalledVersion))))
             .Select(t => (Release: t.Requirement!.Pick(releases), t.Arch))
             .Where(x => x.Release is not null && x.Release.Zips.ContainsKey(x.Arch))
             .Select(x => (x.Release!, x.Arch))
@@ -254,7 +257,7 @@ public static class MelonLoaderInstaller
             var release = t.Requirement?.Pick(releases);
             var package = release is null ? null : packages.FirstOrDefault(p =>
                 p.Arch == t.Arch && p.Version is not null && MelonVersions.Same(p.Version, release.Version));
-            return Finish(t, package, t.Requirement?.IsSatisfiedBy(t.InstalledVersion) == true, replace,
+            return Finish(t, package, !t.MissingProxy && t.Requirement?.IsSatisfiedBy(t.InstalledVersion) == true, replace,
                 release is null ? MelonSkip.NoRelease : MelonSkip.NoPackage);
         }).ToList();
 
@@ -264,8 +267,8 @@ public static class MelonLoaderInstaller
         if (target.Skip != MelonSkip.None) return new(target, target.Skip);
         if (target.HasInstall)
         {
-            // 버전을 모르는 설치는 교체를 켰을 때만 바꾼다.
-            if (installedIsFine || (!replace && target.InstalledVersion is null)) return new(target, MelonSkip.AlreadyInstalled, package);
+            // 버전을 모르는 설치나 프록시 DLL 이 빠진 설치는 교체를 켰을 때만 바꾼다.
+            if (installedIsFine || (!replace && !target.MissingProxy && target.InstalledVersion is null)) return new(target, MelonSkip.AlreadyInstalled, package);
             if (!replace) return new(target, MelonSkip.InstalledMismatch, package);
         }
         if (package is null) return new(target, missing);
@@ -434,7 +437,9 @@ public static class MelonLoaderInstaller
         MelonSkip.NotAutoTarget => "구형 레거시 Mono — 자동 설치 대상 아님 (「zip 직접 선택…」으로는 설치 가능)",
         MelonSkip.RemovedByUser => "MelonLoader 를 지운 흔적 있음 (Mods·UserData 등만 남음) — 자동 설치 안 함 (「zip 직접 선택…」으로는 설치 가능)",
         MelonSkip.AlreadyInstalled => "이미 MelonLoader 있음",
-        MelonSkip.InstalledMismatch => "다른 버전이 설치됨 — 「다른 버전이 설치된 게임도 교체」를 켜면 바꿉니다",
+        MelonSkip.InstalledMismatch => plan.Target.MissingProxy
+            ? "프록시 DLL(version.dll·winhttp.dll) 없음 — 「다른 버전이 설치된 게임도 교체」를 켜면 복구합니다"
+            : "다른 버전이 설치됨 — 「다른 버전이 설치된 게임도 교체」를 켜면 바꿉니다",
         MelonSkip.NoRelease => "규칙에 맞는 릴리스가 GitHub 에 없음",
         MelonSkip.NoPackage => $"맞는 {Describe(plan.Arch)} zip 없음",
         MelonSkip.FileConflict => "zip 안의 파일과 같은 이름이 이미 있음",
@@ -486,8 +491,10 @@ public static class MelonLoaderInstaller
                     var detail = plan.Skip switch
                     {
                         MelonSkip.AlreadyInstalled => $" ({MelonVersions.Format(plan.Target.InstalledVersion)})",
-                        MelonSkip.InstalledMismatch => $" ({MelonVersions.Format(plan.Target.InstalledVersion)} → " +
-                            (plan.Package is null ? plan.Target.Requirement?.Describe() ?? "?" : VersionOf(plan.Package)) + ")",
+                        MelonSkip.InstalledMismatch => plan.Target.MissingProxy
+                            ? $" (프록시 누락, {MelonVersions.Format(plan.Target.InstalledVersion)})"
+                            : $" ({MelonVersions.Format(plan.Target.InstalledVersion)} → " +
+                                (plan.Package is null ? plan.Target.Requirement?.Describe() ?? "?" : VersionOf(plan.Package)) + ")",
                         _ => "",
                     };
                     text.AppendLine($"    {plan.Game.DisplayName}{detail}");
@@ -508,7 +515,11 @@ public static class MelonLoaderInstaller
             foreach (var plan in ready)
             {
                 var sub = Path.GetRelativePath(plan.Game.InstallDir, plan.TargetDir!);
-                var change = plan.Replaces ? $"  [교체 {MelonVersions.Format(plan.Target.InstalledVersion)} → {VersionOf(plan.Package)}]" : "";
+                var change = plan.Replaces
+                    ? (plan.Target.MissingProxy
+                        ? $"  [프록시 누락 복구 {MelonVersions.Format(plan.Target.InstalledVersion)} → {VersionOf(plan.Package)}]"
+                        : $"  [교체 {MelonVersions.Format(plan.Target.InstalledVersion)} → {VersionOf(plan.Package)}]")
+                    : "";
                 text.AppendLine($"  {plan.Game.DisplayName} ({VersionOf(plan.Package)} {Describe(plan.Arch)})" +
                                 (sub == "." ? "" : $"  →  {sub}") + change);
             }

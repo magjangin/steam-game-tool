@@ -51,6 +51,7 @@ The installed version is read from `ProductVersion` (falling back to `FileVersio
 | Matches rule (auto) / same version as zip (manual) | Skipped `이미 MelonLoader 있음` ("MelonLoader already installed") | Skipped |
 | Differs from rule / different version from zip | Skipped `다른 버전이 설치됨` ("Different version installed", shown as e.g. `0.7.1 → 0.7.3` in dialog) | **Replaced** |
 | Version unreadable | Skipped `이미 MelonLoader 있음` ("MelonLoader already installed") | **Replaced** |
+| Both proxy DLLs (`version.dll` & `winhttp.dll`) missing | Skipped `프록시 DLL(version.dll·winhttp.dll) 없음 — 교체를 켜면 복구합니다` | **Recovered (replaced)** — reinstalled even if version matches |
 
 - **CI (nightly) builds are treated as pre-release test builds of the same stable version number** (`MelonVersions.AtLeast`). Ordering is `0.7.3-ci.2497 < 0.7.3 < 0.8.0-ci.2548`. Furthermore, **auto-install rules are satisfied only by stable releases** (`MelonRequirement.IsSatisfiedBy`). Any CI build regardless of version number is a replacement target, so even `0.8.0-ci` is replaced by the latest stable release (currently `0.7.3`)—the user decided to standardize all games on stable releases (2026-09-21).
   - CI builds put the build number in the fourth segment of the DLL version (`0.7.3.2497`), while stable releases have `0` (`0.7.3.0`, verified from v0.7.1 & v0.7.3 zips). The confirmation dialog displays it as `0.7.3-ci.2497` matching MelonLoader logs.

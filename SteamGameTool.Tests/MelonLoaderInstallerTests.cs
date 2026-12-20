@@ -105,15 +105,16 @@ public class MelonLoaderInstallerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(MelonSkip.AlreadyInstalled, "MelonLoader/")]
+    [InlineData(MelonSkip.AlreadyInstalled, "MelonLoader/", "version.dll")]
+    [InlineData(MelonSkip.InstalledMismatch, "MelonLoader/")]
     [InlineData(MelonSkip.BepInEx, "BepInEx/")]
     [InlineData(MelonSkip.BepInEx, "doorstop_config.ini")]
     [InlineData(MelonSkip.ForeignVersionDll, "version.dll")]
     [InlineData(MelonSkip.ForeignVersionDll, "winhttp.dll")]
     [InlineData(MelonSkip.AntiCheat, "EasyAntiCheat/")]
-    public void SkipsGamesThatAlreadyHaveSomethingInPlace(MelonSkip expected, string existing)
+    public void SkipsGamesThatAlreadyHaveSomethingInPlace(MelonSkip expected, params string[] existing)
     {
-        var game = Game("Skip", X64, "Skip_Data/Managed/Assembly-CSharp.dll", "Skip.exe", existing);
+        var game = Game("Skip", X64, [.. new[] { "Skip_Data/Managed/Assembly-CSharp.dll", "Skip.exe" }, .. existing]);
         var plan = MelonLoaderInstaller.Plan(game, [MelonLoaderInstaller.OpenPackage(Zip(X64))]);
         Assert.Equal(expected, plan.Skip);
         Assert.Empty(MelonLoaderInstaller.InstallAll([plan]));
@@ -469,5 +470,40 @@ public class MelonLoaderInstallerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(game.InstallDir, "MelonLoader")));
         Assert.Equal("mine", File.ReadAllText(late));
         Assert.True(File.Exists(Path.Combine(game.InstallDir, "Race.exe")));
+    }
+
+    [Fact]
+    public void MissingProxyDetectsAndRecoversEvenWhenVersionMatches()
+    {
+        var gv = Modern("GvMissing");
+        FakeInstall(gv.InstallDir);
+        File.Delete(Path.Combine(gv.InstallDir, "version.dll"));
+
+        var target = MelonLoaderInstaller.Inspect(gv);
+        Assert.True(target.HasInstall);
+        Assert.True(target.MissingProxy);
+
+        var installed = MelonVersions.FromFile(VersionedDll)!;
+        var same = MelonLoaderInstaller.OpenPackage(Zip(X64), installed);
+
+        // 교체를 끄면 건너뛰고 프록시 누락 안내를 보여 준다.
+        Assert.Empty(MelonLoaderInstaller.RequiredDownloads([target], Releases, replace: false));
+        var skipped = MelonLoaderInstaller.PlanAuto([target], Releases, [same], replace: false).Single();
+        Assert.Equal(MelonSkip.InstalledMismatch, skipped.Skip);
+        Assert.Contains("프록시 DLL", MelonLoaderInstaller.Describe(skipped));
+        Assert.Equal(MelonSkip.InstalledMismatch, MelonLoaderInstaller.Plan(gv, [same], replace: false).Skip);
+
+        // 교체를 켜면 버전이 같아도 복구 대상이 된다.
+        Assert.Single(MelonLoaderInstaller.RequiredDownloads([target], Releases, replace: true));
+        var manual = MelonLoaderInstaller.Plan(gv, [same], replace: true);
+        Assert.Equal(MelonSkip.None, manual.Skip);
+        Assert.True(manual.Replaces);
+        Assert.Contains("프록시 누락 복구", MelonLoaderInstaller.Summarize([manual], [same], 0));
+
+        var outcome = Assert.Single(MelonLoaderInstaller.InstallAll([manual]));
+        Assert.Null(outcome.Error);
+        Assert.Equal(Pe(X64), File.ReadAllBytes(Path.Combine(gv.InstallDir, "version.dll")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(gv.InstallDir, "Mods", "MyMod.dll")));
+        Assert.False(MelonLoaderInstaller.Inspect(gv).MissingProxy);
     }
 }
