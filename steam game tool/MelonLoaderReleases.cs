@@ -54,6 +54,18 @@ public static class MelonVersions
     /// <summary>자동 설치 규칙. 구형 레거시 Mono 는 null — 자동 설치 대상이 아니다.</summary>
     public static MelonRequirement? For(SteamGame game) => game.HasLegacyMono ? null : Modern;
 
+    /// <summary>사용자가 직접 고른 릴리스를 정확히 맞추는 규칙.</summary>
+    public static MelonRequirement Exact(MelonRelease release) =>
+        new($"선택한 버전 ({release.Tag})", release.Version, null);
+
+    /// <summary>버전 선택 설치에서 고를 수 있는 0.6.x~0.7.x 릴리스(프리릴리스 포함, 최신순).</summary>
+    public static List<MelonRelease> SelectableReleases(IEnumerable<MelonRelease> releases) =>
+        releases
+            .Where(r => r.Version.Major == 0 && r.Version.Minor is 6 or 7 && r.Zips.Count > 0)
+            .OrderByDescending(r => r.Version)
+            .ThenBy(r => r.Prerelease)
+            .ToList();
+
     /// <summary>"v0.7.3", "0.7.1+0a69…", "0.8.0-ci.2548" 같은 문자열에서 숫자 부분만 읽는다.</summary>
     public static Version? Parse(string? text)
     {

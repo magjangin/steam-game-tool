@@ -53,8 +53,10 @@
                     <DropDownButton x:Name="MelonMenuButton" Content="MelonLoader 설치">
                         <DropDownButton.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuItem Header="자동 설치…" Click="OnMelonAutoClick"
+                                <MenuItem Header="최신 버전 자동 설치…" Click="OnMelonAutoClick"
                                           ToolTip.Tip="보기와 상관없이 전체 Unity 게임 중 체크된 MonoBleedingEdge·IL2CPP 게임(GUNVOLT RECORDS Cychronicle 등)에 0.7.3 이상 중 최신 정식 릴리스를 GitHub 에서 받아 설치합니다. 구형 레거시 Mono(Cuphead 등)와 MelonLoader 를 직접 지운 게임은 자동 설치하지 않습니다. 설치 전에 대상과 건너뛸 게임을 보여 줍니다."/>
+                                <MenuItem Header="버전 선택 설치… (0.6~0.7)" Click="OnMelonSelectVersionClick"
+                                          ToolTip.Tip="GitHub 릴리스 중 0.6~0.7 버전대(프리릴리스 v0.6.0 포함)를 직접 골라 전체 Unity 게임 중 체크된 게임에 설치합니다. 구형 레거시 Mono·지운 흔적·안티치트·BepInEx·외부 프록시 제외 규칙은 그대로 유지됩니다."/>
                                 <MenuItem Header="zip 직접 선택…" Click="OnMelonZipClick"
                                           ToolTip.Tip="가지고 있는 MelonLoader zip(nightly 등)을 지금 보기 목록에서 체크된 게임 모두에 설치합니다. 버전 규칙은 쓰지 않습니다. 네트워크를 쓰지 않습니다."/>
                                 <Separator/>

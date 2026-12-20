@@ -8,7 +8,8 @@
 
 | 菜单项 | zip | 版本 |
 |---|---|---|
-| `자동 설치…`（自动安装…） | 从 GitHub 发布版下载（下载过一次会复用） | **仅限 MonoBleedingEdge・IL2CPP 游戏**，0.7.3 及以上最新正式版。跳过旧式遗留版 Mono |
+| `최신 버전 자동 설치…`（自动安装最新版…） | 从 GitHub 发布版下载（下载过一次会复用） | **仅限 MonoBleedingEdge・IL2CPP 游戏**，0.7.3 及以上最新正式版。跳过旧式遗留版 Mono |
+| `버전 선택 설치… (0.6~0.7)`（选择版本安装… 0.6~0.7） | 从 GitHub 发布版下载（`v0.7.4`~`v0.6.0`，含预发布版） | **仅限 MonoBleedingEdge・IL2CPP 游戏**，精确安装所选版本并保留全部安全排除规则 |
 | `zip 직접 선택…`（手动选择 zip…） | 手头已有的 zip（nightly 等） | 将所选 zip 用于全部已勾选游戏（含旧式遗留版）。不套用版本规则，不用网络 |
 
 本工具中会向游戏文件夹写入文件的位置（`MelonLoaderInstaller.cs`）与使用网络的位置（`MelonLoaderReleases.cs` 的 `MelonReleaseClient`）仅此一处。

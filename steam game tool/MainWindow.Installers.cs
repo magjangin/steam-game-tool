@@ -105,8 +105,15 @@ namespace steam_game_tool
             }
         }
 
-        /// <summary>GitHub 에서 게임마다 버전 규칙에 맞는 릴리스를 받아 설치한다.</summary>
-        private async void OnMelonAutoClick(object? sender, RoutedEventArgs e)
+        /// <summary>GitHub 에서 최신 정식 릴리스(0.7.3+)를 받아 설치한다.</summary>
+        private async void OnMelonAutoClick(object? sender, RoutedEventArgs e) =>
+            await RunAutoInstallAsync(pickVersion: false);
+
+        /// <summary>GitHub 의 0.6~0.7 릴리스(프리릴리스 포함) 중 하나를 골라 설치한다.</summary>
+        private async void OnMelonSelectVersionClick(object? sender, RoutedEventArgs e) =>
+            await RunAutoInstallAsync(pickVersion: true);
+
+        private async Task RunAutoInstallAsync(bool pickVersion)
         {
             var games = MelonCandidates(AutoInstallScope(), out var uncheckedCount);
             if (games is null) return;
@@ -115,13 +122,6 @@ namespace steam_game_tool
             try
             {
                 var replace = MelonReplaceCheck.IsChecked == true;
-                StatusText.Text = "설치 대상을 살피는 중...";
-                var targets = await Task.Run(() => games
-                    .AsParallel()
-                    .AsOrdered()
-                    .Select(MelonLoaderInstaller.Inspect)
-                    .ToList());
-
                 StatusText.Text = "GitHub 에서 MelonLoader 릴리스 목록을 받는 중...";
                 List<MelonRelease> releases;
                 try { releases = await MelonReleaseClient.FetchAsync(); }
@@ -130,6 +130,34 @@ namespace steam_game_tool
                     StatusText.Text = $"GitHub 에 접속하지 못했습니다 ({ex.Message}). 「MelonLoader 설치 ▸ zip 직접 선택…」으로 설치할 수 있습니다.";
                     return;
                 }
+
+                MelonRequirement? selectedRule = null;
+                if (pickVersion)
+                {
+                    var selectable = MelonVersions.SelectableReleases(releases);
+                    if (selectable.Count == 0)
+                    {
+                        StatusText.Text = "GitHub 에서 0.6~0.7 MelonLoader 릴리스를 찾지 못했습니다.";
+                        return;
+                    }
+                    Spinner.IsVisible = false;
+                    var chosen = await TextDialog.PickMelonReleaseAsync(this, selectable);
+                    if (chosen is null)
+                    {
+                        StatusText.Text = "MelonLoader 버전 선택을 취소했습니다.";
+                        return;
+                    }
+                    selectedRule = MelonVersions.Exact(chosen);
+                    Spinner.IsVisible = true;
+                }
+
+                StatusText.Text = "설치 대상을 살피는 중...";
+                var targets = await Task.Run(() => games
+                    .AsParallel()
+                    .AsOrdered()
+                    .Select(MelonLoaderInstaller.Inspect)
+                    .Select(t => selectedRule is not null && t.Requirement is not null ? t with { Requirement = selectedRule } : t)
+                    .ToList());
 
                 var required = MelonLoaderInstaller.RequiredDownloads(targets, releases, replace);
                 List<MelonPackage> packages;
@@ -150,7 +178,7 @@ namespace steam_game_tool
 
                 var plans = await Task.Run(() => MelonLoaderInstaller.PlanAuto(targets, releases, packages, replace));
                 var scope = "대상 범위: 보기와 상관없이 전체 Unity 게임" + (GamesOnlyCheck.IsChecked == true ? "(게임만)" : "") + " 중 체크된 게임\n\n";
-                await ConfirmAndInstallAsync(plans, scope + MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount, releases), uncheckedCount);
+                await ConfirmAndInstallAsync(plans, scope + MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount, releases, selectedRule), uncheckedCount);
             }
             catch (Exception ex)
             {

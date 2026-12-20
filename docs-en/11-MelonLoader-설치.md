@@ -8,7 +8,8 @@ Installs MelonLoader onto checked games. There are two methods, both in the `Mel
 
 | Menu Item | Zip | Version |
 |---|---|---|
-| `자동 설치…` (Auto install…) | Downloaded from GitHub releases (reused once cached) | **MonoBleedingEdge & IL2CPP games only**, latest stable release ≥ 0.7.3. Skips old legacy Mono |
+| `최신 버전 자동 설치…` (Auto install latest…) | Downloaded from GitHub releases (reused once cached) | **MonoBleedingEdge & IL2CPP games only**, latest stable release ≥ 0.7.3. Skips old legacy Mono |
+| `버전 선택 설치… (0.6~0.7)` (Install chosen version… 0.6–0.7) | Downloaded from GitHub releases (`v0.7.4`–`v0.6.0`, including prerelease) | **MonoBleedingEdge & IL2CPP games only**, installs the exact chosen version while keeping all safety exclusions |
 | `zip 직접 선택…` (Choose zip manually…) | A zip you already have (nightly, etc.) | Uses the chosen zip on all checked games (including old legacy). No version rule, no network |
 
 These are the only places in the tool that write to game folders (`MelonLoaderInstaller.cs`) or use the network (`MelonReleaseClient` in `MelonLoaderReleases.cs`).

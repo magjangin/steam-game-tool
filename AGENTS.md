@@ -43,6 +43,7 @@
 - **MelonLoader 설치 및 ACF 잠금 해제 (`MelonLoaderInstaller.cs`, `MelonLoaderReleases.cs`, `AcfUnlocker.cs`):**
   - GitHub Releases API(`LavaGang/MelonLoader`)로 릴리즈를 조회해 MelonLoader를 설치하고, `appmanifest_*.acf` 읽기 전용/자동 업데이트 차단 해제 기능(`AcfUnlocker`)을 제공한다.
   - Windows 프록시 DLL은 `v0.7.3` 이하 `version.dll`과 `v0.7.4` 이상 `winhttp.dll`을 모두 지원하며, 교체·미설치 외부 프록시 보호 대상에 함께 포함한다. 또한 `MelonLoader\`만 있고 프록시 DLL이 둘 다 누락된 경우(`MissingProxy`, 백신 격리 등)를 감지해 교체가 켜져 있으면 같은 버전이라도 복구 대상으로 잡는다. (2026-12-20 기준 Windows Defender가 `v0.7.4`의 `winhttp.dll`을 `Trojan:Win32/Posilod.CA!cl`로 차단함을 확인 — 실설치 시 사용자 측 예외 판단 또는 `v0.7.3` zip 직접 선택 필요.)
+  - 「MelonLoader 설치」 메뉴는 `최신 버전 자동 설치…`(0.7.3+ 최신 정식), `버전 선택 설치… (0.6~0.7)`(프리릴리스 `v0.6.0` 포함 12개, 기존 안전장치 유지), `zip 직접 선택…`(현재 보기, 규칙 미적용)을 제공한다.
 - **화면/내보내기 분리 (`MainWindow.axaml.cs`, `MainWindow.FoldersAndExport.cs`, `MainWindow.Installers.cs`, `GameExport.cs`, `ExportLists.cs`):**
   - 600줄 초과 파일 분할 리팩토링 반영.
 

@@ -450,7 +450,7 @@ public static class MelonLoaderInstaller
 
     /// <summary>설치 확인 창에 보여 줄 안내문. <paramref name="releases"/> 가 있으면 자동 설치다.</summary>
     public static string Summarize(IReadOnlyList<MelonPlan> plans, IReadOnlyCollection<MelonPackage> packages,
-        int uncheckedCount, IReadOnlyList<MelonRelease>? releases = null)
+        int uncheckedCount, IReadOnlyList<MelonRelease>? releases = null, MelonRequirement? selectedRule = null)
     {
         var ready = plans.Where(p => p.Skip == MelonSkip.None).ToList();
         var skipped = plans.Where(p => p.Skip != MelonSkip.None).ToList();
@@ -467,8 +467,10 @@ public static class MelonLoaderInstaller
         if (releases is not null)
         {
             text.AppendLine("버전 규칙");
-            var pick = MelonVersions.Modern.Pick(releases);
-            text.AppendLine($"  {MelonVersions.Modern.Label}: {MelonVersions.Modern.Describe()} → {(pick is null ? "해당 릴리스 없음" : pick.Tag)}");
+            var rule = selectedRule ?? MelonVersions.Modern;
+            var pick = rule.Pick(releases);
+            var note = selectedRule is not null ? " (선택한 버전)" : "";
+            text.AppendLine($"  {rule.Label}: {rule.Describe()}{note} → {(pick is null ? "해당 릴리스 없음" : pick.Tag)}");
             text.AppendLine($"  {MelonVersions.LegacyLabel}: 자동 설치 안 함");
             text.AppendLine("  MelonLoader 를 지운 게임 (Mods·UserData 등만 남음): 자동 설치 안 함");
             text.AppendLine();

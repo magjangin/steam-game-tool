@@ -6,7 +6,8 @@
 
 | 메뉴 항목 | zip | 버전 |
 |---|---|---|
-| 「자동 설치…」 | GitHub 릴리스에서 받음 (한 번 받은 것은 다시 씀) | **MonoBleedingEdge·IL2CPP 게임만**, 0.7.3 이상 중 최신 정식 릴리스. 구형 레거시 Mono는 건너뜀 |
+| 「최신 버전 자동 설치…」 | GitHub 릴리스에서 받음 (한 번 받은 것은 다시 씀) | **MonoBleedingEdge·IL2CPP 게임만**, 0.7.3 이상 중 최신 정식 릴리스. 구형 레거시 Mono는 건너뜀 |
+| 「버전 선택 설치… (0.6~0.7)」 | GitHub 릴리스에서 받음 (`v0.7.4`~`v0.6.0`, 프리릴리스 포함) | **MonoBleedingEdge·IL2CPP 게임만**, 고른 버전을 정확히 설치. 구형 레거시 Mono·지운 흔적·안티치트·BepInEx·외부 프록시 제외 규칙 유지 |
 | 「zip 직접 선택…」 | 가지고 있는 zip (nightly 등) | 고른 zip을 체크된 게임 모두에 씀(구형 레거시 포함). 규칙 미적용, 네트워크 안 씀 |
 
 이 도구에서 게임 폴더에 파일을 쓰는 곳(`MelonLoaderInstaller.cs`)과 네트워크를 쓰는 곳(`MelonLoaderReleases.cs`의 `MelonReleaseClient`)은 여기뿐입니다.

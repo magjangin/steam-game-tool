@@ -124,4 +124,31 @@ public class MelonVersionTests
         Assert.False(releases[1].Zips.ContainsKey(PeArch.X86));
         Assert.Equal(22743856, releases[1].Zips[PeArch.X64].Size);
     }
+
+    [Fact]
+    public void SelectableReleasesKeepsOnly06And07WithZipsIncludingPrerelease()
+    {
+        MelonRelease WithZip(string tag, bool prerelease = false) =>
+            new(tag, MelonVersions.Parse(tag)!, prerelease,
+                new Dictionary<PeArch, MelonAsset> { [PeArch.X64] = new("MelonLoader.x64.zip", "https://x/" + tag, 1, null) });
+
+        var all = new[]
+        {
+            WithZip("v0.8.0", prerelease: true),
+            WithZip("v0.7.4"),
+            WithZip("v0.7.3"),
+            Release("v0.7.2"), // zip 없음
+            WithZip("v0.6.1"),
+            WithZip("v0.6.0", prerelease: true),
+            WithZip("v0.5.7"),
+        };
+
+        var selectable = MelonVersions.SelectableReleases(all);
+        Assert.Equal(["v0.7.4", "v0.7.3", "v0.6.1", "v0.6.0"], selectable.Select(r => r.Tag));
+
+        var rule = MelonVersions.Exact(selectable.Last());
+        Assert.Equal("v0.6.0", rule.Pick(all)!.Tag);
+        Assert.True(rule.IsSatisfiedBy(Version.Parse("0.6.0")));
+        Assert.False(rule.IsSatisfiedBy(Version.Parse("0.7.3")));
+    }
 }
