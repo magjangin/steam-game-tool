@@ -36,7 +36,7 @@
 
 ## 기술 스택 · 아키텍처 (2026-12 최신화)
 
-- **런타임/UI:** `.NET 10.0` (`net10.0-windows`) + `Avalonia 12.2.1` (`steam game tool.slnx`, `SteamGameTool.Tests` xUnit).
+- **런타임/UI:** `.NET 10.0` (`net10.0-windows`) + `Avalonia 12.2.2` (`steam game tool.slnx`, `SteamGameTool.Tests` xUnit).
 - **스캔 및 판별 (`SteamLibraries.cs`, `SteamScanner.cs`, `SteamCatalog.cs`, `UnityInspector.cs`, `BackendDetection`):**
   - 레지스트리·`libraryfolders.vdf`·드라이브 루트 보존본을 스캔하고 `appmanifest_*.acf` / Unity 백엔드(Mono / 레거시 / MBE / IL2CPP / 중첩)를 병렬 판별한다.
   - VDF 읽기 최적화 및 병렬 스캔/내보내기/MelonLoader 점검/패키지 준비 적용.

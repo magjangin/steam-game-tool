@@ -121,7 +121,7 @@ The verdict is made separately for each `<Game>_Data` folder (player). If a laun
 
 ## Development
 
-C# / .NET 10 (`net10.0-windows`) · Avalonia 12.2.1 · direct code-behind without MVVM
+C# / .NET 10 (`net10.0-windows`) · Avalonia 12.2.2 · direct code-behind without MVVM
 
 ```bash
 dotnet test "steam game tool.slnx"
