@@ -58,7 +58,12 @@ public sealed class TextDialog : Window
         new TextDialog(title, message, confirmText, closeText).ShowDialog<bool>(owner);
 
     /// <summary>0.6~0.7 MelonLoader 릴리스 중 하나를 고르는 대화 상자. 취소하면 null.</summary>
-    public static Task<MelonRelease?> PickMelonReleaseAsync(Window owner, IReadOnlyList<MelonRelease> releases)
+    public static Task<MelonRelease?> PickMelonReleaseAsync(
+        Window owner,
+        IReadOnlyList<MelonRelease> releases,
+        string title = "MelonLoader 버전 선택 (0.6~0.7)",
+        string description = "설치할 MelonLoader 버전을 고르세요 (0.6~0.7, 프리릴리스 포함).\n구형 레거시 Mono·지운 흔적·안티치트·BepInEx·외부 프록시 제외 규칙은 그대로 유지됩니다.",
+        string confirmText = "설치 대상 확인…")
     {
         var items = releases
             .Select((r, i) => (
@@ -78,14 +83,14 @@ public sealed class TextDialog : Window
 
         var window = new Window
         {
-            Title = "MelonLoader 버전 선택 (0.6~0.7)",
+            Title = title,
             Width = 440,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
 
-        var confirm = new Button { Content = "설치 대상 확인…", IsDefault = true };
+        var confirm = new Button { Content = confirmText, IsDefault = true };
         confirm.Click += (_, _) =>
         {
             var idx = combo.SelectedIndex;
@@ -102,7 +107,7 @@ public sealed class TextDialog : Window
             {
                 new TextBlock
                 {
-                    Text = "설치할 MelonLoader 버전을 고르세요 (0.6~0.7, 프리릴리스 포함).\n구형 레거시 Mono·지운 흔적·안티치트·BepInEx·외부 프록시 제외 규칙은 그대로 유지됩니다.",
+                    Text = description,
                     TextWrapping = TextWrapping.Wrap,
                 },
                 combo,

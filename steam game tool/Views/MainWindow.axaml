@@ -59,6 +59,8 @@
                                           ToolTip.Tip="GitHub 릴리스 중 0.6~0.7 버전대(프리릴리스 v0.6.0 포함)를 직접 골라 전체 Unity 게임 중 체크된 게임에 설치합니다. 구형 레거시 Mono·지운 흔적·안티치트·BepInEx·외부 프록시 제외 규칙은 그대로 유지됩니다."/>
                                 <MenuItem Header="zip 직접 선택…" Click="OnMelonZipClick"
                                           ToolTip.Tip="가지고 있는 MelonLoader zip(nightly 등)을 지금 보기 목록에서 체크된 게임 모두에 설치합니다. 버전 규칙은 쓰지 않습니다. 네트워크를 쓰지 않습니다."/>
+                                <MenuItem Header="최신 버전 zip 다운로드… (0.7.4·0.7.5 등)" Click="OnMelonDownloadClick"
+                                          ToolTip.Tip="스캔이나 게임 체크 없이 GitHub 에서 원하는 MelonLoader 릴리스(0.6~0.7, 최신 v0.7.5·v0.7.4 포함)의 x64·x86 zip 을 선택한 폴더에 내려받습니다. 로컬 캐시(%LocalAppData%\SteamGameTool\MelonLoader)에도 함께 보관됩니다."/>
                                 <Separator/>
                                 <MenuItem x:Name="MelonReplaceCheck" Header="다른 버전이 설치된 게임도 교체"
                                           ToggleType="CheckBox" IsChecked="True" StaysOpenOnClick="True"

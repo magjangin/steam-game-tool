@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -13,6 +14,9 @@ namespace steam_game_tool
     {
         /// <summary>zip 선택 창을 지난번 폴더에서 다시 열기 위한 값. 파일로 저장하지 않는다.</summary>
         private IStorageFolder? _melonZipFolder;
+
+        /// <summary>다운로드 저장 폴더를 지난번 폴더에서 다시 열기 위한 값. 파일로 저장하지 않는다.</summary>
+        private IStorageFolder? _melonDownloadFolder;
 
         /// <summary>
         /// 자동 설치 대상 범위: 보기와 상관없이 전체 Unity 게임(「게임만」은 적용).
@@ -183,6 +187,106 @@ namespace steam_game_tool
             catch (Exception ex)
             {
                 StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        /// <summary>스캔이나 게임 체크 없이 GitHub 에서 선택한 MelonLoader 릴리스(0.7.4·0.7.5 등)의 x64·x86 zip 을 다운로드한다.</summary>
+        private async void OnMelonDownloadClick(object? sender, RoutedEventArgs e)
+        {
+            SetBusy(true);
+            try
+            {
+                StatusText.Text = "GitHub 에서 MelonLoader 릴리스 목록을 받는 중...";
+                List<MelonRelease> releases;
+                try { releases = await MelonReleaseClient.FetchAsync(); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    StatusText.Text = $"GitHub 에 접속하지 못했습니다 ({ex.Message}).";
+                    return;
+                }
+
+                var selectable = MelonVersions.SelectableReleases(releases);
+                if (selectable.Count == 0)
+                {
+                    StatusText.Text = "GitHub 에서 0.6~0.7 MelonLoader 릴리스를 찾지 못했습니다.";
+                    return;
+                }
+
+                Spinner.IsVisible = false;
+                var chosen = await TextDialog.PickMelonReleaseAsync(
+                    this,
+                    selectable,
+                    title: "MelonLoader zip 다운로드 (0.6~0.7)",
+                    description: "내려받을 MelonLoader 버전을 고르세요 (최신 정식 버전이 기본 선택됩니다).\n선택한 버전의 x64·x86 zip 을 고른 폴더 아래 <버전>\\ 폴더에 저장하고, 로컬 캐시에도 보관합니다.",
+                    confirmText: "저장 폴더 선택…");
+                if (chosen is null)
+                {
+                    StatusText.Text = "MelonLoader zip 다운로드를 취소했습니다.";
+                    return;
+                }
+
+                var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                {
+                    Title = $"MelonLoader {chosen.Tag} zip 저장 폴더 선택",
+                    AllowMultiple = false,
+                    SuggestedStartLocation = _melonDownloadFolder,
+                });
+                var destRoot = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+                if (string.IsNullOrWhiteSpace(destRoot))
+                {
+                    StatusText.Text = "MelonLoader zip 다운로드를 취소했습니다.";
+                    return;
+                }
+                _melonDownloadFolder = picked[0];
+
+                Spinner.IsVisible = true;
+                var arches = chosen.Zips.Keys.OrderByDescending(a => a == PeArch.X64).ToList();
+                var targetDir = Path.Combine(destRoot, chosen.Tag);
+                Directory.CreateDirectory(targetDir);
+
+                StatusText.Text = $"MelonLoader {chosen.Tag} zip {arches.Count}개 다운로드 중...";
+                var saved = await Task.Run(async () =>
+                {
+                    var results = new List<(PeArch Arch, string Path, long Size)>();
+                    foreach (var arch in arches)
+                    {
+                        var cachedZip = await MelonReleaseClient.GetZipAsync(chosen, arch);
+                        var destPath = Path.Combine(targetDir, Path.GetFileName(cachedZip));
+                        if (!string.Equals(Path.GetFullPath(cachedZip), Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase))
+                        {
+                            File.Copy(cachedZip, destPath, overwrite: true);
+                        }
+                        results.Add((arch, destPath, new FileInfo(destPath).Length));
+                    }
+                    return results;
+                });
+
+                var totalMb = saved.Sum(s => s.Size) / (1024.0 * 1024.0);
+                StatusText.Text = $"MelonLoader {chosen.Tag} zip 다운로드 완료 ({saved.Count}개, {totalMb:F1} MB): {targetDir}";
+
+                var lines = saved.Select(s => $"- {s.Arch.ToString().ToLowerInvariant()}: {Path.GetFileName(s.Path)} ({s.Size / (1024.0 * 1024.0):F1} MB)");
+                var report = $"버전: {chosen.Tag}\n저장 위치: {targetDir}\n캐시 위치: {Path.Combine(MelonReleaseClient.CacheDirectory, chosen.Tag)}\n\n받은 파일:\n{string.Join("\n", lines)}\n\n※ 이후 「MelonLoader 설치 ▸ zip 직접 선택…」에서 위 파일을 바로 골라 설치할 수 있습니다.";
+
+                Spinner.IsVisible = false;
+                if (await TextDialog.ShowAsync(this, "MelonLoader 다운로드 완료", report, "폴더 열기", "닫기"))
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{targetDir}\"") { UseShellExecute = true });
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                StatusText.Text = $"MelonLoader zip 다운로드 실패 (보안 프로그램/권한 확인): {ex.Message}";
+                Spinner.IsVisible = false;
+                await TextDialog.ShowAsync(this, "MelonLoader 다운로드 실패",
+                    $"파일을 저장하지 못했습니다. Windows Defender 등 보안 프로그램이 zip 또는 winhttp.dll(v0.7.4+)을 차단했는지 확인하세요.\n\n{ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "MelonLoader zip 다운로드 실패: " + ex.Message;
             }
             finally
             {
