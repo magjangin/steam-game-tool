@@ -95,7 +95,7 @@
 
             <TextBlock x:Name="SummaryText" FontSize="16" FontWeight="SemiBold"
                        Text="스캔을 시작하세요." Margin="0,8,0,0" TextWrapping="Wrap"/>
-            <TextBlock x:Name="StatusText" Foreground="Gray" Text="" TextWrapping="Wrap"/>
+            <TextBlock x:Name="StatusText" Classes="muted" Text=""/>
             <Border Height="1" Background="#33888888" Margin="0,2,0,0"/>
 
             <!-- 목록 체크박스(= MelonLoader 설치 대상)를 한 번에 바꾼다. 여백은 목록 항목의 체크박스 위치에 맞췄다. -->
@@ -105,6 +105,7 @@
         </StackPanel>
 
         <!-- 본문: 게임 목록 -->
+        <Panel>
         <ListBox x:Name="GameList">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:SteamGame">
@@ -139,5 +140,11 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+        <StackPanel Classes="empty" IsVisible="{Binding !#GameList.ItemCount}">
+            <TextBlock Classes="section" Text="게임을 찾는 중…" IsVisible="{Binding #Spinner.IsVisible}"/>
+            <TextBlock Classes="section" Text="보여 줄 게임이 없습니다" IsVisible="{Binding !#Spinner.IsVisible}"/>
+            <TextBlock Classes="hint" Text="'스캔 시작'을 누르면 설치된 게임을 찾아 보여 줍니다. 이미 스캔했다면 위의 '보기'를 바꿔 보세요." IsVisible="{Binding !#Spinner.IsVisible}"/>
+        </StackPanel>
+        </Panel>
     </DockPanel>
 </Window>
