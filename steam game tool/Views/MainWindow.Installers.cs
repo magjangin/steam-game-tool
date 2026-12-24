@@ -18,6 +18,9 @@ namespace steam_game_tool
         /// <summary>다운로드 저장 폴더를 지난번 폴더에서 다시 열기 위한 값. 파일로 저장하지 않는다.</summary>
         private IStorageFolder? _melonDownloadFolder;
 
+        /// <summary>직접 만든 빌드를 넣을 때 지난번 폴더에서 다시 열기 위한 값. 파일로 저장하지 않는다.</summary>
+        private IStorageFolder? _melonCustomFolder;
+
         /// <summary>
         /// 자동 설치 대상 범위: 보기와 상관없이 전체 Unity 게임(「게임만」은 적용).
         /// 게임마다 규칙이 MBE·IL2CPP 만 고르고 구형 레거시·직접 지운 게임은 건너뛰므로 보기로 한 번 더 거를 필요가 없다.
@@ -329,6 +332,88 @@ namespace steam_game_tool
             catch (Exception ex)
             {
                 StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        /// <summary>보관소에 넣어 둔 직접 만든 빌드(0.7.4·0.7.5 등)를 골라 지금 보기 목록의 체크된 게임에 설치한다. 네트워크를 쓰지 않는다.</summary>
+        private async void OnMelonCustomClick(object? sender, RoutedEventArgs e)
+        {
+            var games = MelonCandidates(_view, out var uncheckedCount);
+            if (games is null) return;
+
+            SetBusy(true);
+            try
+            {
+                var builds = await Task.Run(() => CustomMelonBuilds.List());
+                Spinner.IsVisible = false;
+                if (builds.Count == 0)
+                {
+                    StatusText.Text = "직접 만든 MelonLoader 빌드가 없습니다. 「MelonLoader 설치 ▸ 직접 만든 빌드 추가…」로 먼저 넣으세요.";
+                    return;
+                }
+                var chosen = await TextDialog.PickCustomMelonAsync(this, builds);
+                if (chosen is null)
+                {
+                    StatusText.Text = "MelonLoader 빌드 선택을 취소했습니다.";
+                    return;
+                }
+
+                Spinner.IsVisible = true;
+                StatusText.Text = "설치 대상을 살피는 중...";
+                var replace = MelonReplaceCheck.IsChecked == true;
+                var (packages, plans) = await Task.Run(() =>
+                {
+                    var opened = CustomMelonBuilds.Open(chosen);
+                    var targets = games.AsParallel().AsOrdered().Select(MelonLoaderInstaller.Inspect).ToList();
+                    return (opened, MelonLoaderInstaller.PlanCustom(targets, opened, replace));
+                });
+                await ConfirmAndInstallAsync(plans,
+                    "대상 범위: 지금 보기 목록에서 체크된 게임\n\n" + MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount), uncheckedCount);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        /// <summary>직접 만든 MelonLoader 빌드(빌드 결과 폴더 또는 zip 이 든 폴더)를 보관소에 넣는다. 게임에는 아직 설치하지 않는다.</summary>
+        private async void OnMelonCustomAddClick(object? sender, RoutedEventArgs e)
+        {
+            SetBusy(true);
+            try
+            {
+                Spinner.IsVisible = false;
+                var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                {
+                    Title = @"MelonLoader 빌드 폴더 선택 (MelonLoader 저장소, Output\Release, zip 이 든 폴더)",
+                    AllowMultiple = false,
+                    SuggestedStartLocation = _melonCustomFolder,
+                });
+                if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } source)
+                {
+                    StatusText.Text = "직접 만든 빌드 추가를 취소했습니다.";
+                    return;
+                }
+                _melonCustomFolder = picked[0];
+
+                Spinner.IsVisible = true;
+                StatusText.Text = "MelonLoader 빌드를 넣는 중...";
+                var added = await Task.Run(() => CustomMelonBuilds.Import(source));
+                StatusText.Text = "직접 만든 빌드를 넣었습니다: " +
+                    string.Join(", ", added.Select(b => $"{b.Tag} ({string.Join("·", b.Zips.Keys.OrderDescending().Select(MelonLoaderInstaller.Describe))})")) +
+                    $" — {CustomMelonBuilds.DefaultRoot}";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "직접 만든 빌드 추가 실패: " + ex.Message;
             }
             finally
             {

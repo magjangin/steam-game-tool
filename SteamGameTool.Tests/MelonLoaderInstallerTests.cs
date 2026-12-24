@@ -3,7 +3,7 @@ using steam_game_tool;
 
 namespace SteamGameTool.Tests;
 
-public class MelonLoaderInstallerTests : IDisposable
+public partial class MelonLoaderInstallerTests : IDisposable
 {
     private const ushort X86 = 0x014C;
     private const ushort X64 = 0x8664;

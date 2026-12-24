@@ -4,13 +4,14 @@
 
 # 11. MelonLoader 批量安装
 
-为勾选的游戏安装 MelonLoader。共有两种方式，均在 `MelonLoader 설치`（安装 MelonLoader）菜单中：**自动安装无关当前视图，以全部 Unity 游戏为对象**，而**手动选择 zip 以当前视图列表为对象**。两种方式均会应用 `게임만`（仅游戏）筛选和逐游戏的勾选状态。
+为勾选的游戏安装 MelonLoader。共有四种方式，均在 `MelonLoader 설치`（安装 MelonLoader）菜单中：**自动安装和选择版本安装无关当前视图，以全部 Unity 游戏为对象**，而**手动选择 zip 和安装自制构建以当前视图列表为对象**。所有方式均会应用 `게임만`（仅游戏）筛选和逐游戏的勾选状态。
 
 | 菜单项 | zip | 版本 |
 |---|---|---|
 | `최신 버전 자동 설치…`（自动安装最新版…） | 从 GitHub 发布版下载（下载过一次会复用） | **仅限 MonoBleedingEdge・IL2CPP 游戏**，0.7.3 及以上最新正式版。跳过旧式遗留版 Mono |
 | `버전 선택 설치… (0.6~0.7)`（选择版本安装… 0.6~0.7） | 从 GitHub 发布版下载（`v0.7.4`~`v0.6.0`，含预发布版） | **仅限 MonoBleedingEdge・IL2CPP 游戏**，精确安装所选版本并保留全部安全排除规则 |
 | `zip 직접 선택…`（手动选择 zip…） | 手头已有的 zip（nightly 等） | 将所选 zip 用于全部已勾选游戏（含旧式遗留版）。不套用版本规则，不用网络 |
+| `직접 만든 빌드 설치… (0.7.4·0.7.5)`（安装自制构建…） | 用 `직접 만든 빌드 추가…`（添加自制构建…）存入的构建 | **仅限 MonoBleedingEdge・IL2CPP 游戏**，精确安装所选构建。排除规则与选择版本安装相同。不用网络 |
 
 本工具中会向游戏文件夹写入文件的位置（`MelonLoaderInstaller.cs`）与使用网络的位置（`MelonLoaderReleases.cs` 的 `MelonReleaseClient`）仅此一处。
 实现参考了同一作者另一项目 `muse dash tool` 的 `MelonLoaderService.cs`，并针对批量安装进行了调整（见下文“与 `muse dash tool` 的不同之处”）。
@@ -52,6 +53,7 @@
 | 符合规则（自动）/ 与 zip 同版本（手动） | 跳过 `이미 MelonLoader 있음`（已有 MelonLoader） | 跳过 |
 | 与规则不符 / 与 zip 不同版本 | 跳过 `다른 버전이 설치됨`（已安装其他版本，确认窗口显示如 `0.7.1 → 0.7.3`） | **替换** |
 | 无法读取版本 | 跳过 `이미 MelonLoader 있음`（已有 MelonLoader） | **替换** |
+| 版本相同但构建不同（自制 ↔ 官方） | 跳过 `같은 버전의 다른 빌드가 설치됨`（已安装同版本的其他构建） | **替换** — 仅限安装自制构建和手动选择 zip |
 | 代理 DLL（`version.dll`・`winhttp.dll`）均缺失 | 跳过 `프록시 DLL(version.dll·winhttp.dll) 없음 — 교체를 켜면 복구합니다` | **恢复（替换）** — 即使版本相同或符合规则也会重新安装 |
 
 - **CI（nightly）构建视为同版本号正式版的测试版**（`MelonVersions.AtLeast`）。顺序为 `0.7.3-ci.2497 < 0.7.3 < 0.8.0-ci.2548`。并且**自动安装规则只接受正式发布版**（`MelonRequirement.IsSatisfiedBy`）。无论版本号是多少，CI 构建都属于替换对象，因此 `0.8.0-ci` 也会被替换为最新正式版（目前为 `0.7.3`）—— 用户决定将所有游戏统一为正式版（2026-09-21）。
@@ -60,6 +62,20 @@
 - **替换**时只更换 `version.dll`、`winhttp.dll`、`dobby.dll`、`NOTICE.txt`、`MelonLoader\`，保留 `Mods`、`Plugins`、`UserData`、`UserLibs`。0.6.x zip 会在根目录放 `dobby.dll`・`NOTICE.txt`，v0.7.3 及更早版本使用 `version.dll`、v0.7.4 起使用 `winhttp.dll`，因此均视为 MelonLoader 文件并在跨版本替换时一并清理。
 - 替换前不会直接删除旧文件，而是先移为 `*.replaced-xxxxxxxx`。新安装成功后再删；失败则还原回去。
 - 若没有 `MelonLoader\` 只有 `version.dll` 或 `winhttp.dll`，即使开启替换也会跳过，因为它可能是其他模组的代理 DLL。
+
+## 自制构建
+
+保存自己修改源码后编译的 MelonLoader，并安装到多个游戏（用户要求，2026-12-24）。不使用网络。
+
+1. 用 `직접 만든 빌드 추가…`（添加自制构建…）选择文件夹。选择 MelonLoader 仓库、`Output`、`Release`、`win-x64`・`win-x86` 均可，也可以选择含有 `MelonLoader*.zip` 的文件夹。
+2. 在 `직접 만든 빌드 설치…`（安装自制构建…）中选择版本。之后与其他安装方式相同（确认窗口 → 安装）。
+
+- 保存位置为 `%LOCALAPPDATA%\SteamGameTool\MelonLoader\custom\<版本>\MelonLoader.x64.zip`・`MelonLoader.x86.zip`。再次存入相同版本和位数时会替换为新的。steam-game-tool-rs 使用同一文件夹。
+- **`custom\` 不是可以重新下载的缓存。** 删除后必须重新编译 MelonLoader。
+- 目前存入的 v0.7.4・v0.7.5 的代理 DLL 是 `version.dll`，而不是官方版的 `winhttp.dll`，因为 Windows Defender 曾拦截官方 v0.7.4 的 `winhttp.dll`。同时修复了 32 位 IL2CPP 游戏在生成程序集时因 overflow 中断的问题。
+- 自制构建与官方版的版本号相同，因此通过**代理 DLL 与 `MelonLoader.dll` 的大小和 CRC-32** 判断已安装的是否为同一构建。
+- 不接受在游戏中运行过的 `MelonLoader\` 文件夹（含有 `Latest.log`・`Logs`・`Il2CppAssemblies`・`Managed`），因为其中混有该游戏专用的文件。
+- **要恢复为官方版**，请用 `zip 직접 선택…`（手动选择 zip…）选择官方 zip。自动安装和选择版本安装只看版本号，会把版本号相同的自制构建视为已正确安装而跳过。
 
 ## GitHub 下载
 
@@ -101,6 +117,7 @@
 | `이미 MelonLoader 있음` / `다른 버전이 설치됨` | 见上表“已安装的游戏” |
 | `규칙에 맞는 릴리스가 GitHub에 없음`（GitHub 上没有符合规则的发布版） | 自动安装中没有满足规则的发布版 |
 | `맞는 x86(x64) zip 없음`（没有匹配的 x86/x64 zip） | 没有对应游戏位数的 zip（手动选择未提供，或发布版中缺失） |
+| `이 x86 zip 을 넣으면 32비트 게임이 시작하자마자 꺼짐`（装入该 x86 zip 后 32 位游戏会在启动时立即退出） | 32 位游戏，且 zip 的代理 DLL 通过 `\\?\GLOBALROOT\SystemRoot\System32\` 转发系统 DLL（v0.7.5 起的方式）。在 32 位进程中该路径不会重定向到 `SysWOW64`，因此会打开 64 位 DLL 并以 `0xC000007B` 退出。2026-12-24 用官方 CI 选项编译上游 v0.7.5 源码确认（未下载并测试发布的 zip 本身）。按内容而非版本号判断，因此上游修复后会自动恢复安装。已保存的自制 v0.7.5 已改用 `SysWOW64` |
 | `zip 안의 파일과 같은 이름이 이미 있음`（已存在与 zip 内文件同名的文件） | zip 中的文件已存在于目标文件夹（会被替换的文件除外） |
 
 跳过可信度 `low` 的原因：2026-09-21 检查时 5 个 `low` 中有 2 个指向了错误的文件夹。The Long Dark 指向 `tld_dlc\wintermute`，CUSTOM ORDER MAID 3D2 It's a Night Magic 指向 `dlc\enpublic\inm_update\inm_update\data`。未改动判别规则，此类游戏请手动安装。

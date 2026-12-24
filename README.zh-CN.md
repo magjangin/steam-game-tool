@@ -66,12 +66,13 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 
 ## 安装 MelonLoader
 
-「MelonLoader 설치」（安装 MelonLoader）菜单中有两种方式。取消列表左侧的勾选，该游戏就会被排除。
+「MelonLoader 설치」（安装 MelonLoader）菜单中选择安装方式。取消列表左侧的勾选，该游戏就会被排除。
 
 | 菜单 | 对象 | 安装的版本 |
 |---|---|---|
 | 자동 설치…（自动安装…） | 全部 Unity 游戏中已勾选的 MonoBleedingEdge・IL2CPP 游戏 | GitHub 上 [LavaGang/MelonLoader](https://github.com/LavaGang/MelonLoader) 的 0.7.3 及以上最新正式版 |
 | zip 직접 선택…（手动选择 zip…） | 当前视图列表中已勾选的游戏 | 自己选择的 zip（nightly 等） |
+| 직접 만든 빌드 설치…（安装自制构建…） | 当前视图列表中已勾选的游戏 | 自己编译并用「직접 만든 빌드 추가…」（添加自制构建…）存入的构建 |
 
 - **先展示再安装。** 确认窗口中会列出要安装・替换的游戏、要跳过的游戏以及跳过的原因。
 - **跳过有风险的游戏。** 包括已装有 BepInEx 的游戏、存在反作弊（EasyAntiCheat・BattlEye）文件夹的游戏，以及无法确定可执行文件的游戏。自动安装还会跳过旧式遗留版 Mono 游戏和有手动删除 MelonLoader 痕迹的游戏。
@@ -127,7 +128,7 @@ C# / .NET 10（`net10.0-windows`）· Avalonia 12.2.2 · 不使用 MVVM，直接
 dotnet test "steam game tool.slnx"
 ```
 
-171 个 xUnit 测试固定了判别规则和 MelonLoader 安装规则。
+189 个 xUnit 测试固定了判别规则和 MelonLoader 安装规则。
 
 ---
 

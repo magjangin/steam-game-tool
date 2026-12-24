@@ -66,12 +66,13 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 
 ## MelonLoader のインストール
 
-「MelonLoader 설치」（MelonLoader をインストール）メニューには 2 つの方法があります。一覧の左側のチェックを外すと、そのゲームは対象外になります。
+「MelonLoader 설치」（MelonLoader をインストール）メニューで方法を選びます。一覧の左側のチェックを外すと、そのゲームは対象外になります。
 
 | メニュー | 対象 | インストールするバージョン |
 |---|---|---|
 | 자동 설치…（自動インストール…） | すべての Unity ゲームのうち、チェックされた MonoBleedingEdge・IL2CPP ゲーム | GitHub の [LavaGang/MelonLoader](https://github.com/LavaGang/MelonLoader) の 0.7.3 以上の最新正式リリース |
 | zip 직접 선택…（zip を直接選択…） | 現在の表示一覧でチェックされたゲーム | 自分で選んだ zip（nightly など） |
+| 직접 만든 빌드 설치…（自作ビルドをインストール…） | 現在の表示一覧でチェックされたゲーム | 自分でビルドして「직접 만든 빌드 추가…」（自作ビルドを追加…）で入れておいたもの |
 
 - **先に見せてからインストールします。** 確認ウィンドウに、インストール・置き換えするゲームとスキップするゲーム、スキップする理由が表示されます。
 - **危険なゲームはスキップします。** BepInEx がすでにあるゲーム、アンチチート（EasyAntiCheat・BattlEye）のフォルダがあるゲーム、実行ファイルを確実に特定できなかったゲームが該当します。自動インストールでは、旧式レガシーの Mono ゲームと、MelonLoader を手動で削除した形跡があるゲームもスキップします。
@@ -127,7 +128,7 @@ C# / .NET 10（`net10.0-windows`）· Avalonia 12.2.2 · MVVM を使わず code-
 dotnet test "steam game tool.slnx"
 ```
 
-171 個の xUnit テストが、判別ルールと MelonLoader のインストールルールを固定しています。
+189 個の xUnit テストが、判別ルールと MelonLoader のインストールルールを固定しています。
 
 ---
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -65,18 +66,25 @@ public sealed class TextDialog : Window
         string description = "설치할 MelonLoader 버전을 고르세요 (0.6~0.7, 프리릴리스 포함).\n구형 레거시 Mono·지운 흔적·안티치트·BepInEx·외부 프록시 제외 규칙은 그대로 유지됩니다.",
         string confirmText = "설치 대상 확인…")
     {
-        var items = releases
-            .Select((r, i) => (
-                Release: r,
-                Label: FormatReleaseLabel(r, releases)))
-            .ToList();
-        var defaultIdx = items.FindIndex(x => !x.Release.Prerelease);
-        if (defaultIdx < 0) defaultIdx = 0;
+        var newestStable = releases.ToList().FindIndex(r => !r.Prerelease);
+        return PickAsync(owner, releases, r => FormatReleaseLabel(r, releases), newestStable, title, description, confirmText);
+    }
 
+    /// <summary>보관소에 넣어 둔 직접 만든 빌드 중 하나를 고르는 대화 상자. 취소하면 null.</summary>
+    public static Task<CustomMelonBuild?> PickCustomMelonAsync(Window owner, IReadOnlyList<CustomMelonBuild> builds) =>
+        PickAsync(owner, builds,
+            b => $"{b.Tag} 직접 만든 빌드 ({string.Join("·", b.Zips.Keys.OrderDescending().Select(MelonLoaderInstaller.Describe))})", 0,
+            "직접 만든 MelonLoader 빌드 선택",
+            "설치할 빌드를 고르세요.\n지금 보기 목록에서 체크된 게임이 대상입니다. 구형 레거시 Mono·지운 흔적·안티치트·BepInEx·외부 프록시 제외 규칙은 그대로 유지됩니다.",
+            "설치 대상 확인…");
+
+    private static Task<T?> PickAsync<T>(Window owner, IReadOnlyList<T> choices, Func<T, string> label, int defaultIndex,
+        string title, string description, string confirmText) where T : class
+    {
         var combo = new ComboBox
         {
-            ItemsSource = items.Select(x => x.Label).ToList(),
-            SelectedIndex = defaultIdx,
+            ItemsSource = choices.Select(label).ToList(),
+            SelectedIndex = Math.Max(defaultIndex, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = new Thickness(0, 8, 0, 0),
         };
@@ -94,7 +102,7 @@ public sealed class TextDialog : Window
         confirm.Click += (_, _) =>
         {
             var idx = combo.SelectedIndex;
-            window.Close(idx >= 0 && idx < items.Count ? items[idx].Release : null);
+            window.Close(idx >= 0 && idx < choices.Count ? choices[idx] : null);
         };
         var cancel = new Button { Content = "취소", IsCancel = true };
         cancel.Click += (_, _) => window.Close(null);
@@ -122,7 +130,7 @@ public sealed class TextDialog : Window
             },
         };
 
-        return window.ShowDialog<MelonRelease?>(owner);
+        return window.ShowDialog<T?>(owner);
     }
 
     private static string FormatReleaseLabel(MelonRelease release, IReadOnlyList<MelonRelease> all)

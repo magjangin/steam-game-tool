@@ -64,12 +64,13 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 
 ## MelonLoader 설치
 
-「MelonLoader 설치」 메뉴에 두 가지 방법이 있습니다. 목록 왼쪽 체크를 풀면 그 게임은 빠집니다.
+「MelonLoader 설치」 메뉴에서 방법을 고릅니다. 목록 왼쪽 체크를 풀면 그 게임은 빠집니다.
 
 | 메뉴 | 대상 | 설치하는 버전 |
 |---|---|---|
 | 자동 설치… | 전체 Unity 게임 중 체크된 MonoBleedingEdge·IL2CPP 게임 | GitHub [LavaGang/MelonLoader](https://github.com/LavaGang/MelonLoader)의 0.7.3 이상 최신 정식 릴리스 |
 | zip 직접 선택… | 지금 보기 목록에서 체크된 게임 | 직접 고른 zip (nightly 등) |
+| 직접 만든 빌드 설치… | 지금 보기 목록에서 체크된 게임 | 소스를 고쳐 직접 빌드해 「직접 만든 빌드 추가…」로 넣어 둔 것 |
 
 - **먼저 보여 주고 설치합니다.** 확인 창에 설치·교체할 게임과 건너뛸 게임, 건너뛰는 이유가 나옵니다.
 - **위험한 게임은 건너뜁니다.** BepInEx가 이미 있는 게임, 안티치트(EasyAntiCheat·BattlEye) 폴더가 있는 게임, 실행 파일을 확실히 찾지 못한 게임이 그렇습니다. 자동 설치는 구형 레거시 Mono 게임과 MelonLoader를 직접 지운 흔적이 있는 게임도 건너뜁니다.
@@ -125,7 +126,7 @@ C# / .NET 10 (`net10.0-windows`) · Avalonia 12.2.2 · MVVM 없이 code-behind �
 dotnet test "steam game tool.slnx"
 ```
 
-xUnit 테스트 171개가 판별 규칙과 MelonLoader 설치 규칙을 고정합니다.
+xUnit 테스트 189개가 판별 규칙과 MelonLoader 설치 규칙을 고정합니다.
 
 ---
 

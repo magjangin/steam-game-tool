@@ -16,7 +16,13 @@ public enum PeArch { Unknown, X86, X64 }
 /// </summary>
 /// <param name="Files">zip 안의 파일 항목(폴더 제외). 경로 구분자는 '/'.</param>
 /// <param name="Version">zip 의 MelonLoader 버전. 읽지 못했으면 null.</param>
-public sealed record MelonPackage(string ZipPath, PeArch Arch, IReadOnlyList<string> Files, Version? Version = null);
+/// <param name="Identity">버전 번호가 같은 다른 빌드를 가리는 파일(프록시 DLL 과 MelonLoader.dll)의 크기와 CRC-32.</param>
+/// <param name="IsCustom">공식 릴리스가 아니라 <see cref="CustomMelonBuilds"/> 에 넣어 둔 직접 만든 빌드다.</param>
+/// <param name="Breaks32Bit">설치하면 32비트 게임이 시작하자마자 꺼지는 zip 이다(<see cref="MelonLoaderInstaller.Wow64UnsafeForward"/>).</param>
+public sealed record MelonPackage(string ZipPath, PeArch Arch, IReadOnlyList<string> Files, Version? Version = null,
+    IReadOnlyList<MelonFileId>? Identity = null, bool IsCustom = false, bool Breaks32Bit = false);
+
+public sealed record MelonFileId(string Name, long Length, uint Crc32);
 
 /// <summary>설치하지 않고 건너뛰는 이유. None 이면 설치 대상이다.</summary>
 public enum MelonSkip
@@ -34,6 +40,7 @@ public enum MelonSkip
     InstalledMismatch,
     NoRelease,
     NoPackage,
+    Breaks32Bit,
     FileConflict,
 }
 
@@ -121,6 +128,15 @@ public static class MelonLoaderInstaller
     }
 
     /// <summary>
+    /// v0.7.5 프록시는 시스템 DLL 함수를 이 경로로 넘긴다. 32비트 프로세스에서는 SysWOW64 로 바뀌지 않아 64비트 DLL 을 열고,
+    /// 게임이 0xC000007B 로 바로 꺼진다(2026-12-24, 상류 소스를 공식 CI 옵션으로 빌드해 확인). 버전 번호 대신 내용으로 가려야 고쳐진 릴리스는 막지 않는다.
+    /// </summary>
+    internal static ReadOnlySpan<byte> Wow64UnsafeForward => @"\\?\GLOBALROOT\SystemRoot\System32\"u8;
+
+    /// <summary>폴더 최상위에 있는 프록시 DLL 이름. 없으면 null.</summary>
+    internal static string? ProxyIn(string directory) => ProxyDlls.FirstOrDefault(p => File.Exists(Path.Combine(directory, p)));
+
+    /// <summary>
     /// zip 이 MelonLoader 배포본인지 확인하고, 프록시 DLL(version.dll 또는 winhttp.dll)로 비트수를 읽는다. 파일 이름에 기대지 않는다.
     /// <paramref name="version"/> 을 주지 않으면 zip 안의 MelonLoader.dll 에서 읽는다.
     /// </summary>
@@ -142,9 +158,52 @@ public static class MelonLoaderInstaller
         if (arch == PeArch.Unknown)
             throw new InvalidDataException($"{EntryName(proxy.FullName)} 의 비트수를 읽지 못했습니다: {Path.GetFileName(zipPath)}");
 
+        var identity = zip.Entries
+            .Where(e => e == proxy || e.Name.Equals("MelonLoader.dll", StringComparison.OrdinalIgnoreCase))
+            .Select(e => new MelonFileId(EntryName(e.FullName), e.Length, e.Crc32))
+            .ToList();
         return new MelonPackage(zipPath, arch, names.Where(n => n.Length > 0 && !n.EndsWith('/')).ToList(),
-            version ?? ReadZipVersion(zip));
+            version ?? ReadZipVersion(zip), identity,
+            Breaks32Bit: arch == PeArch.X86 && buffer.GetBuffer().AsSpan(0, (int)buffer.Length).IndexOf(Wow64UnsafeForward) >= 0);
     }
+
+    /// <summary>
+    /// 폴더에 설치된 것이 이 zip 과 같은 빌드인가. 직접 만든 0.7.5 와 공식 0.7.5 는 버전 번호가 같아서 파일 내용으로 가린다.
+    /// 크기가 다르면 내용을 읽지 않는다.
+    /// </summary>
+    public static bool IsSameBuild(string targetDir, MelonPackage package)
+    {
+        if (package.Identity is not { Count: > 0 }) return false;
+        try
+        {
+            return package.Identity.All(id =>
+            {
+                var file = new FileInfo(Path.Combine(targetDir, id.Name));
+                return file.Exists && file.Length == id.Length && ReadCrc32(file.FullName) == id.Crc32;
+            });
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>zip 이 쓰는 것과 같은 CRC-32(IEEE 802.3).</summary>
+    private static uint ReadCrc32(string path)
+    {
+        var crc = uint.MaxValue;
+        var buffer = new byte[1 << 16];
+        using var stream = File.OpenRead(path);
+        for (int read; (read = stream.Read(buffer)) > 0;)
+            foreach (var b in buffer.AsSpan(0, read))
+                crc = Crc32Table[(byte)(crc ^ b)] ^ (crc >> 8);
+        return ~crc;
+    }
+
+    private static readonly uint[] Crc32Table = Enumerable.Range(0, 256).Select(i =>
+    {
+        var value = (uint)i;
+        for (var bit = 0; bit < 8; bit++) value = (value & 1) != 0 ? 0xEDB88320 ^ (value >> 1) : value >> 1;
+        return value;
+    }).ToArray();
 
     /// <summary>zip 안 MelonLoader.dll 의 버전. FileVersionInfo 는 파일만 읽으므로 임시 파일로 꺼낸다.</summary>
     private static Version? ReadZipVersion(ZipArchive zip)
@@ -224,15 +283,40 @@ public static class MelonLoaderInstaller
     public static List<MelonPlan> Plan(IEnumerable<SteamGame> games, IReadOnlyCollection<MelonPackage> packages, bool replace = false) =>
         games.Select(g => Plan(g, packages, replace)).ToList();
 
-    /// <summary>직접 고른 zip: 비트수만 맞춰 모든 게임에 같은 zip 을 쓴다. 버전 규칙은 쓰지 않는다.</summary>
+    /// <summary>
+    /// 직접 고른 zip: 비트수만 맞춰 모든 게임에 같은 zip 을 쓴다. 버전 규칙은 쓰지 않는다.
+    /// 버전이 같아도 프록시 DLL 이름이 다르면 다른 빌드로 본다. 직접 만든 0.7.5(version.dll)에서 공식 0.7.5(winhttp.dll)로 되돌리는 길이다.
+    /// </summary>
     public static MelonPlan Plan(SteamGame game, IReadOnlyCollection<MelonPackage> packages, bool replace = false)
     {
         var target = Inspect(game);
         var package = packages.FirstOrDefault(p => p.Arch == target.Arch);
         var installedIsFine = !target.MissingProxy && target.InstalledVersion is not null && package?.Version is not null &&
-                              MelonVersions.Same(target.InstalledVersion, package.Version);
+                              MelonVersions.Same(target.InstalledVersion, package.Version) &&
+                              package.Files.Contains(ProxyIn(target.TargetDir!), StringComparer.OrdinalIgnoreCase);
         return Finish(target, package, installedIsFine, replace, MelonSkip.NoPackage);
     }
+
+    /// <summary>
+    /// 직접 만든 빌드: 버전 규칙 대신 비트수가 맞는 zip 을 쓰고, 이미 같은 빌드인지는 파일 내용으로 가린다.
+    /// 처음에는 모든 게임이 체크돼 있으므로 자동 설치의 제외 규칙(구형 레거시·지운 흔적)을 그대로 지킨다.
+    /// </summary>
+    public static List<MelonPlan> PlanCustom(IEnumerable<MelonTarget> targets, IReadOnlyCollection<MelonPackage> packages, bool replace) =>
+        targets.Select(t =>
+        {
+            if (AutoExclusion(t) is { } excluded) return new MelonPlan(t, excluded);
+            var package = packages.FirstOrDefault(p => p.Arch == t.Arch);
+            var installedIsFine = !t.MissingProxy && t.HasInstall && package is not null && IsSameBuild(t.TargetDir!, package);
+            return Finish(t, package, installedIsFine, replace, MelonSkip.NoPackage);
+        }).ToList();
+
+    /// <summary>zip 을 직접 고르지 않은 일괄 설치에서 빼는 이유. 없으면 null.</summary>
+    private static MelonSkip? AutoExclusion(MelonTarget target) =>
+        target.Skip != MelonSkip.None ? null
+        : target.Requirement is null ? MelonSkip.NotAutoTarget
+        // 사용자가 지운 로더를 일괄 설치가 되살리지 않게 한다. 「zip 직접 선택…」으로는 설치할 수 있다.
+        : target.WasRemoved ? MelonSkip.RemovedByUser
+        : null;
 
     /// <summary>자동 설치에서 받아야 할 (릴리스, 비트수). 이미 규칙에 맞게 설치된 게임은 받지 않는다.</summary>
     public static List<(MelonRelease Release, PeArch Arch)> RequiredDownloads(
@@ -251,9 +335,7 @@ public static class MelonLoaderInstaller
         IReadOnlyCollection<MelonPackage> packages, bool replace) =>
         targets.Select(t =>
         {
-            if (t.Skip == MelonSkip.None && t.Requirement is null) return new MelonPlan(t, MelonSkip.NotAutoTarget);
-            // 사용자가 지운 로더를 일괄 설치가 되살리지 않게 한다. 「zip 직접 선택…」으로는 설치할 수 있다.
-            if (t.Skip == MelonSkip.None && t.WasRemoved) return new MelonPlan(t, MelonSkip.RemovedByUser);
+            if (AutoExclusion(t) is { } excluded) return new MelonPlan(t, excluded);
             var release = t.Requirement?.Pick(releases);
             var package = release is null ? null : packages.FirstOrDefault(p =>
                 p.Arch == t.Arch && p.Version is not null && MelonVersions.Same(p.Version, release.Version));
@@ -272,6 +354,7 @@ public static class MelonLoaderInstaller
             if (!replace) return new(target, MelonSkip.InstalledMismatch, package);
         }
         if (package is null) return new(target, missing);
+        if (package.Breaks32Bit) return new(target, MelonSkip.Breaks32Bit, package);
 
         var conflict = package.Files
             .Where(f => !(target.HasInstall && IsReplaced(f)))
@@ -439,14 +522,18 @@ public static class MelonLoaderInstaller
         MelonSkip.AlreadyInstalled => "이미 MelonLoader 있음",
         MelonSkip.InstalledMismatch => plan.Target.MissingProxy
             ? "프록시 DLL(version.dll·winhttp.dll) 없음 — 「다른 버전이 설치된 게임도 교체」를 켜면 복구합니다"
-            : "다른 버전이 설치됨 — 「다른 버전이 설치된 게임도 교체」를 켜면 바꿉니다",
+            : plan.Target.InstalledVersion is { } installed && plan.Package?.Version is { } version && MelonVersions.Same(installed, version)
+                ? "같은 버전의 다른 빌드가 설치됨 — 「다른 버전이 설치된 게임도 교체」를 켜면 바꿉니다"
+                : "다른 버전이 설치됨 — 「다른 버전이 설치된 게임도 교체」를 켜면 바꿉니다",
         MelonSkip.NoRelease => "규칙에 맞는 릴리스가 GitHub 에 없음",
         MelonSkip.NoPackage => $"맞는 {Describe(plan.Arch)} zip 없음",
+        MelonSkip.Breaks32Bit => $"이 {VersionOf(plan.Package)} x86 zip 을 넣으면 32비트 게임이 시작하자마자 꺼짐 — 「직접 만든 빌드 설치…」나 다른 버전을 쓰세요",
         MelonSkip.FileConflict => "zip 안의 파일과 같은 이름이 이미 있음",
         _ => "설치",
     };
 
-    private static string VersionOf(MelonPackage? package) => MelonVersions.Format(package?.Version);
+    private static string VersionOf(MelonPackage? package) =>
+        MelonVersions.Format(package?.Version) + (package?.IsCustom == true ? " 직접 만든 빌드" : "");
 
     /// <summary>설치 확인 창에 보여 줄 안내문. <paramref name="releases"/> 가 있으면 자동 설치다.</summary>
     public static string Summarize(IReadOnlyList<MelonPlan> plans, IReadOnlyCollection<MelonPackage> packages,
@@ -476,7 +563,9 @@ public static class MelonLoaderInstaller
             text.AppendLine();
         }
 
-        text.AppendLine(releases is null ? "사용할 zip (직접 고름 — 버전 규칙 미적용)" : "사용할 zip");
+        text.AppendLine(releases is not null ? "사용할 zip"
+            : packages.Any(p => p.IsCustom) ? "사용할 zip (직접 만든 빌드 — 버전 규칙 미적용)"
+            : "사용할 zip (직접 고름 — 버전 규칙 미적용)");
         foreach (var package in packages.OrderByDescending(p => p.Version).ThenByDescending(p => p.Arch))
             text.AppendLine($"  {VersionOf(package)} {Describe(package.Arch)}: {package.ZipPath}");
         if (packages.Count == 0) text.AppendLine("  (없음)");

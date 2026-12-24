@@ -66,12 +66,13 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 
 ## Installing MelonLoader
 
-The 「MelonLoader 설치」 (Install MelonLoader) menu offers two methods. Unchecking the box on the left of the list leaves that game out.
+The 「MelonLoader 설치」 (Install MelonLoader) menu offers several methods. Unchecking the box on the left of the list leaves that game out.
 
 | Menu | Target | Version installed |
 |---|---|---|
 | 자동 설치… (Auto install…) | Checked MonoBleedingEdge/IL2CPP games among all Unity games | The latest stable release, 0.7.3 or later, from [LavaGang/MelonLoader](https://github.com/LavaGang/MelonLoader) on GitHub |
 | zip 직접 선택… (Choose zip manually…) | Checked games in the current view list | A zip you pick yourself (nightly, etc.) |
+| 직접 만든 빌드 설치… (Install custom build…) | Checked games in the current view list | A build you compiled yourself and added with 「직접 만든 빌드 추가…」 (Add custom build…) |
 
 - **It shows you first, then installs.** The confirmation window lists the games to install or replace, the games to skip, and why they are skipped.
 - **Risky games are skipped.** These are games that already have BepInEx, games with an anti-cheat (EasyAntiCheat/BattlEye) folder, and games whose executable could not be identified with certainty. Auto install also skips old legacy Mono games and games showing signs that MelonLoader was removed manually.
@@ -127,7 +128,7 @@ C# / .NET 10 (`net10.0-windows`) · Avalonia 12.2.2 · direct code-behind withou
 dotnet test "steam game tool.slnx"
 ```
 
-171 xUnit tests pin down the detection rules and the MelonLoader installation rules.
+189 xUnit tests pin down the detection rules and the MelonLoader installation rules.
 
 ---
 

@@ -4,13 +4,14 @@
 
 # 11. Batch MelonLoader Installation
 
-Installs MelonLoader onto checked games. There are two methods, both in the `MelonLoader 설치` ("Install MelonLoader") menu: **Auto install targets all Unity games regardless of the current view**, while **Choose zip manually targets the current view list**. Both respect `게임만` ("Games only") and per-game checkboxes.
+Installs MelonLoader onto checked games. There are four methods, all in the `MelonLoader 설치` ("Install MelonLoader") menu: **Auto install and Install chosen version target all Unity games regardless of the current view**, while **Choose zip manually and Install custom build target the current view list**. All of them respect `게임만` ("Games only") and per-game checkboxes.
 
 | Menu Item | Zip | Version |
 |---|---|---|
 | `최신 버전 자동 설치…` (Auto install latest…) | Downloaded from GitHub releases (reused once cached) | **MonoBleedingEdge & IL2CPP games only**, latest stable release ≥ 0.7.3. Skips old legacy Mono |
 | `버전 선택 설치… (0.6~0.7)` (Install chosen version… 0.6–0.7) | Downloaded from GitHub releases (`v0.7.4`–`v0.6.0`, including prerelease) | **MonoBleedingEdge & IL2CPP games only**, installs the exact chosen version while keeping all safety exclusions |
 | `zip 직접 선택…` (Choose zip manually…) | A zip you already have (nightly, etc.) | Uses the chosen zip on all checked games (including old legacy). No version rule, no network |
+| `직접 만든 빌드 설치… (0.7.4·0.7.5)` (Install custom build…) | A build added with `직접 만든 빌드 추가…` (Add custom build…) | **MonoBleedingEdge & IL2CPP games only**, installs the exact chosen build. Same exclusions as Install chosen version. No network |
 
 These are the only places in the tool that write to game folders (`MelonLoaderInstaller.cs`) or use the network (`MelonReleaseClient` in `MelonLoaderReleases.cs`).
 The implementation took inspiration from `MelonLoaderService.cs` in the same author's `muse dash tool` project and adapted it for batch installation (see "Differences from muse dash tool" below).
@@ -52,6 +53,7 @@ The installed version is read from `ProductVersion` (falling back to `FileVersio
 | Matches rule (auto) / same version as zip (manual) | Skipped `이미 MelonLoader 있음` ("MelonLoader already installed") | Skipped |
 | Differs from rule / different version from zip | Skipped `다른 버전이 설치됨` ("Different version installed", shown as e.g. `0.7.1 → 0.7.3` in dialog) | **Replaced** |
 | Version unreadable | Skipped `이미 MelonLoader 있음` ("MelonLoader already installed") | **Replaced** |
+| Same version but a different build (custom ↔ official) | Skipped `같은 버전의 다른 빌드가 설치됨` ("A different build of the same version is installed") | **Replaced** — only for Install custom build and Choose zip manually |
 | Both proxy DLLs (`version.dll` & `winhttp.dll`) missing | Skipped `프록시 DLL(version.dll·winhttp.dll) 없음 — 교체를 켜면 복구합니다` | **Recovered (replaced)** — reinstalled even if version matches |
 
 - **CI (nightly) builds are treated as pre-release test builds of the same stable version number** (`MelonVersions.AtLeast`). Ordering is `0.7.3-ci.2497 < 0.7.3 < 0.8.0-ci.2548`. Furthermore, **auto-install rules are satisfied only by stable releases** (`MelonRequirement.IsSatisfiedBy`). Any CI build regardless of version number is a replacement target, so even `0.8.0-ci` is replaced by the latest stable release (currently `0.7.3`)—the user decided to standardize all games on stable releases (2026-09-21).
@@ -60,6 +62,20 @@ The installed version is read from `ProductVersion` (falling back to `FileVersio
 - **When replacing**, only `version.dll`, `winhttp.dll`, `dobby.dll`, `NOTICE.txt`, and `MelonLoader\` are swapped; `Mods`, `Plugins`, `UserData`, and `UserLibs` are kept intact. 0.6.x zips place `dobby.dll` and `NOTICE.txt` at the root, while v0.7.3 and earlier use `version.dll` and v0.7.4+ use `winhttp.dll`; all are treated as MelonLoader files and cleaned up across version changes.
 - Before replacing, old files are moved to `*.replaced-xxxxxxxx` instead of deleted—deleted if the new install succeeds, restored if it fails.
 - If `version.dll` or `winhttp.dll` exists without `MelonLoader\`, it is skipped even when replacement is on, because it may be another mod's proxy.
+
+## Custom Builds
+
+Keeps MelonLoader builds you compiled from modified source and installs them on many games (user request, 2026-12-24). No network is used.
+
+1. Pick a folder with `직접 만든 빌드 추가…` (Add custom build…). The MelonLoader repository, `Output`, `Release`, or `win-x64`/`win-x86` all work, and so does a folder containing `MelonLoader*.zip`.
+2. Pick a version in `직접 만든 빌드 설치…` (Install custom build…). The rest is the same as the other methods (confirmation window → install).
+
+- Builds are stored as `%LOCALAPPDATA%\SteamGameTool\MelonLoader\custom\<version>\MelonLoader.x64.zip` and `MelonLoader.x86.zip`. Adding the same version and bitness again replaces the old one. steam-game-tool-rs uses the same folder.
+- **`custom\` is not a cache that can be downloaded again.** If you delete it, MelonLoader has to be rebuilt.
+- The v0.7.4 and v0.7.5 builds stored now use `version.dll` as the proxy DLL instead of the official `winhttp.dll`, because Windows Defender once blocked the `winhttp.dll` of official v0.7.4. They also fix the overflow that stopped assembly generation on 32-bit IL2CPP games.
+- Custom and official builds share a version number, so whether the installed one is the same build is decided by the **size and CRC-32 of the proxy DLL and `MelonLoader.dll`**.
+- A `MelonLoader\` folder that has been run in a game (it has `Latest.log`, `Logs`, `Il2CppAssemblies` or `Managed`) is refused, because it contains files specific to that game.
+- **To go back to the official build**, pick the official zip with `zip 직접 선택…` (Choose zip manually…). Auto install and Install chosen version only look at the version number, so they treat a custom build with the same number as already installed and skip it.
 
 ## GitHub Downloads
 
@@ -101,6 +117,7 @@ Evaluated top-to-bottom; only the first matching reason is shown:
 | `이미 MelonLoader 있음` / `다른 버전이 설치됨` (Already installed / different version) | See "Already installed games" table above |
 | `규칙에 맞는 릴리스가 GitHub에 없음` (No matching release on GitHub) | No release satisfies the rule during auto install |
 | `맞는 x86(x64) zip 없음` (No matching x86/x64 zip) | No zip for the game's bitness (not chosen manually, or missing from release) |
+| `이 x86 zip 을 넣으면 32비트 게임이 시작하자마자 꺼짐` (This x86 zip makes 32-bit games exit at startup) | A 32-bit game, and the zip's proxy DLL forwards system DLLs through `\\?\GLOBALROOT\SystemRoot\System32\` (used since v0.7.5). In a 32-bit process this path is not redirected to `SysWOW64`, so 64-bit DLLs are opened and the game exits with `0xC000007B`. Confirmed on 2026-12-24 by building the upstream v0.7.5 source with the official CI options (the released zip itself was not downloaded and tested). It is detected by content, not by version number, so a fixed upstream release installs normally. The stored custom v0.7.5 is fixed to use `SysWOW64` |
 | `zip 안의 파일과 같은 이름이 이미 있음` (Conflicting file already exists) | A file from the zip already exists in the target folder (excluding files slated for replacement) |
 
 Why `low` confidence is skipped: during the 2026-09-21 check, 2 out of 5 `low`-confidence games pointed to the wrong folder—The Long Dark pointed to `tld_dlc\wintermute`, and CUSTOM ORDER MAID 3D2 It's a Night Magic pointed to `dlc\enpublic\inm_update\inm_update\data`. Detection rules were left unchanged; install on those games manually.
