@@ -191,8 +191,17 @@ public static class AcfUnlocker
         if (!string.Equals(workingText, currentText, StringComparison.Ordinal))
         {
             var tmpPath = target.AcfPath + ".tmp";
-            File.WriteAllText(tmpPath, workingText, Utf8NoBom);
-            File.Move(tmpPath, target.AcfPath, overwrite: true);
+            try
+            {
+                File.WriteAllText(tmpPath, workingText, Utf8NoBom);
+                File.Move(tmpPath, target.AcfPath, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
 
         var removedBackups = 0;

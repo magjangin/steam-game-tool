@@ -63,8 +63,18 @@ public static class ScanInventory
         var next = new Baseline(
             current.Scanned.Union(check.MissingFolders, StringComparer.OrdinalIgnoreCase).ToArray(),
             current.Unity.Union(check.LostUnity, StringComparer.OrdinalIgnoreCase).ToArray());
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(next));
-        File.Move(path + ".tmp", path, overwrite: true);
+        var tmpPath = path + ".tmp";
+        try
+        {
+            File.WriteAllText(tmpPath, JsonSerializer.Serialize(next));
+            File.Move(tmpPath, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tmpPath)) File.Delete(tmpPath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         return check;
     }
 

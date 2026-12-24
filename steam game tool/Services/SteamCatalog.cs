@@ -259,6 +259,11 @@ namespace steam_game_tool
                 long end = fs.Position + size;
                 if (end > fs.Length) break;                 // 잘린 파일 — 여기까지만
 
+                if (fs.Position + fixedHeader > end)
+                {
+                    fs.Position = end;
+                    continue;
+                }
                 fs.Position += fixedHeader;
                 try
                 {

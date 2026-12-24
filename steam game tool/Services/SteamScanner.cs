@@ -83,7 +83,7 @@ public static class SteamScanner
             var gate = new object();
             Parallel.ForEach(dirs, dir =>
             {
-                var name = Path.GetFileName(dir);
+                var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(dir));
                 progress?.Invoke($"검사 중: {name}");
 
                 var game = new SteamGame { Name = name, InstallDir = dir };

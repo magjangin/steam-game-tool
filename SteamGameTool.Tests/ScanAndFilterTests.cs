@@ -288,6 +288,12 @@ public class ScanAndFilterTests
             Assert.Equal("muse dash hwa", game.Name);
             Assert.True(game.HasUnityIl2Cpp);
             Assert.False(game.HasUnityMono);
+
+            // 끝 구분자(\)가 붙은 단일 게임 폴더도 이름과 중첩 여부가 정확해야 한다.
+            var trailing = SteamScanner.Scan(new[] { tempDir + Path.DirectorySeparatorChar });
+            var trailingGame = Assert.Single(trailing.Games);
+            Assert.Equal("muse dash hwa", trailingGame.Name);
+            Assert.False(trailingGame.HasNestedMatch);
         }
         finally
         {

@@ -177,7 +177,7 @@ namespace steam_game_tool
                     StatusText.Text = $"MelonLoader 패키지 {required.Count}개 준비 중...";
                     var pkgTasks = required.Select(async item =>
                     {
-                        var zip = await Task.Run(() => MelonReleaseClient.GetZipAsync(item.Release, item.Arch));
+                        var zip = await MelonReleaseClient.GetZipAsync(item.Release, item.Arch);
                         return await Task.Run(() => MelonLoaderInstaller.OpenPackage(zip, item.Release.Version));
                     });
                     packages = (await Task.WhenAll(pkgTasks)).ToList();
@@ -277,7 +277,7 @@ namespace steam_game_tool
                 Spinner.IsVisible = false;
                 if (await TextDialog.ShowAsync(this, "MelonLoader 다운로드 완료", report, "폴더 열기", "닫기"))
                 {
-                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{targetDir}\"") { UseShellExecute = true });
+                    using var _ = Process.Start(new ProcessStartInfo("explorer.exe", $"\"{targetDir}\"") { UseShellExecute = true });
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
