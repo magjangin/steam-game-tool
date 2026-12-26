@@ -78,7 +78,7 @@ dotnet publish "steam game tool/steam game tool.csproj" -c Release -r win-x64 --
 - **실패하면 되돌립니다.** 기존 파일은 덮어쓰지 않습니다. 설치 중 문제가 생기면 그 게임을 설치 전 상태로 돌려놓습니다.
 - **x64·x86을 알아서 고릅니다.** 게임 실행 파일의 헤더를 읽어 맞는 zip을 씁니다.
 
-제거 기능은 없습니다. 게임 폴더에서 `version.dll`과 `MelonLoader\`를 지우면 됩니다. 자세한 규칙은 [docs/11-MelonLoader 설치](docs/11-MelonLoader-설치.md)에 있습니다.
+제거 기능은 없습니다. 게임 폴더에서 `version.dll`(또는 v0.7.4+의 `winhttp.dll`)과 `MelonLoader\`를 지우면 됩니다. 자세한 규칙은 [docs/11-MelonLoader 설치](docs/11-MelonLoader-설치.md)에 있습니다.
 
 ## 판별 방식
 
@@ -126,7 +126,7 @@ C# / .NET 10 (`net10.0-windows`) · Avalonia 12.2.2 · MVVM 없이 code-behind �
 dotnet test "steam game tool.slnx"
 ```
 
-xUnit 테스트 189개가 판별 규칙과 MelonLoader 설치 규칙을 고정합니다.
+xUnit 테스트 211개가 판별 규칙과 MelonLoader 설치 규칙을 고정합니다.
 
 ---
 

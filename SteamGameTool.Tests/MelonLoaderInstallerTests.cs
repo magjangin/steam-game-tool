@@ -506,4 +506,24 @@ public partial class MelonLoaderInstallerTests : IDisposable
         Assert.Equal("mine", File.ReadAllText(Path.Combine(gv.InstallDir, "Mods", "MyMod.dll")));
         Assert.False(MelonLoaderInstaller.Inspect(gv).MissingProxy);
     }
+
+    [Theory]
+    [InlineData("MelonLoader/CON.txt")]
+    [InlineData("MelonLoader/trailing.")]
+    public void InstallRejectsUnsafeZipEntryNames(string badEntry)
+    {
+        var game = Modern("UnsafeZip");
+        var package = MelonLoaderInstaller.OpenPackage(Zip(X64, badEntry), StrictVersion);
+        var plan = MelonLoaderInstaller.Plan(game, [package]);
+        Assert.Equal(MelonSkip.None, plan.Skip);
+        Assert.Throws<InvalidDataException>(() => MelonLoaderInstaller.Install(plan));
+        Assert.False(File.Exists(Path.Combine(game.InstallDir, "version.dll")));
+    }
+
+    [Fact]
+    public void OpenPackageIdentityExcludesMelonLoaderDllOutsideLoaderFolder()
+    {
+        var package = MelonLoaderInstaller.OpenPackage(Zip(X64, "../MelonLoader.dll"));
+        Assert.DoesNotContain(package.Identity!, id => id.Name.StartsWith("..", StringComparison.Ordinal));
+    }
 }

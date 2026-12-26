@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -94,7 +95,7 @@ namespace steam_game_tool
                         var name = AcfValue(text, "name");
                         var dir = AcfValue(text, "installdir");
                         if (idText is null || dir is null) continue;
-                        if (!uint.TryParse(idText, out var appid)) continue;
+                        if (!uint.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var appid)) continue;
 
                         var entry = new SteamAppEntry
                         {
@@ -233,6 +234,7 @@ namespace steam_game_tool
             {
                 long tableOffset = ReadInt64(fs);
                 long afterHeader = fs.Position;
+                if (tableOffset < afterHeader || tableOffset >= fs.Length) return result;
 
                 fs.Position = tableOffset;
                 int count = ReadInt32(fs);

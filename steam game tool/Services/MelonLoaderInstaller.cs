@@ -159,7 +159,13 @@ public static class MelonLoaderInstaller
             throw new InvalidDataException($"{EntryName(proxy.FullName)} 의 비트수를 읽지 못했습니다: {Path.GetFileName(zipPath)}");
 
         var identity = zip.Entries
-            .Where(e => e == proxy || e.Name.Equals("MelonLoader.dll", StringComparison.OrdinalIgnoreCase))
+            .Where(e =>
+            {
+                if (e == proxy) return true;
+                var entryName = EntryName(e.FullName);
+                return entryName.StartsWith("MelonLoader/", StringComparison.OrdinalIgnoreCase) &&
+                       e.Name.Equals("MelonLoader.dll", StringComparison.OrdinalIgnoreCase);
+            })
             .Select(e => new MelonFileId(EntryName(e.FullName), e.Length, e.Crc32))
             .ToList();
         return new MelonPackage(zipPath, arch, names.Where(n => n.Length > 0 && !n.EndsWith('/')).ToList(),
@@ -176,9 +182,12 @@ public static class MelonLoaderInstaller
         if (package.Identity is not { Count: > 0 }) return false;
         try
         {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDir)) + Path.DirectorySeparatorChar;
             return package.Identity.All(id =>
             {
-                var file = new FileInfo(Path.Combine(targetDir, id.Name));
+                var fullPath = Path.GetFullPath(Path.Combine(root, id.Name));
+                if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
+                var file = new FileInfo(fullPath);
                 return file.Exists && file.Length == id.Length && ReadCrc32(file.FullName) == id.Crc32;
             });
         }
@@ -427,6 +436,10 @@ public static class MelonLoaderInstaller
                 {
                     var name = EntryName(entry.FullName);
                     if (name.Length == 0) continue;
+
+                    var segments = name.TrimEnd('/').Split('/');
+                    if (segments.Any(s => !MelonVersions.IsSafePathSegment(s)))
+                        throw new InvalidDataException("zip 항목에 안전하지 않은 경로 이름이 들어 있습니다: " + entry.FullName);
 
                     var destination = Path.GetFullPath(Path.Combine(root, name));
                     if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))

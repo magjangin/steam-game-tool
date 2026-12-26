@@ -5,7 +5,7 @@ namespace steam_game_tool;
 
 public static partial class GameNames
 {
-    [GeneratedRegex(@"\s+")]
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Whitespace();
 
     public static string Normalize(string name) => Whitespace().Replace(

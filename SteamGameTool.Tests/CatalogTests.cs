@@ -181,6 +181,24 @@ public class CatalogTests
         Assert.Equal(
             Path.Combine("X:", "SteamLibrary"),
             SteamScanner.LibraryRootOf(common));
+        Assert.Equal(
+            Path.Combine("X:", "SteamLibrary"),
+            SteamScanner.LibraryRootOf(common + Path.DirectorySeparatorChar));
+    }
+
+    [Fact]
+    public void v29_문자열_테이블_오프셋이_범위_밖이면_빈_결과를_준다()
+    {
+        var bytes = new byte[32];
+        BitConverter.GetBytes(0x07564429u).CopyTo(bytes, 0);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 4);
+        BitConverter.GetBytes(-5L).CopyTo(bytes, 8);
+        using var negStream = new MemoryStream(bytes);
+        Assert.Empty(AppInfoCache.ReadTypes(negStream));
+
+        BitConverter.GetBytes(99999L).CopyTo(bytes, 8);
+        using var oobStream = new MemoryStream(bytes);
+        Assert.Empty(AppInfoCache.ReadTypes(oobStream));
     }
 
     [Fact]

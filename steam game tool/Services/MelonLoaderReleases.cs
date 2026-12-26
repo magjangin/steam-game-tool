@@ -140,7 +140,40 @@ public static class MelonVersions
     public static string Format(Version? v) => v is null ? "버전 모름" :
         IsCiBuild(v) ? $"{v.ToString(3)}-ci.{v.Revision}" : v.Build >= 0 ? v.ToString(3) : v.ToString(2);
 
-    /// <summary>GitHub releases API 응답을 읽는다. 태그를 버전으로 읽지 못한 릴리스는 뺀다.</summary>
+    /// <summary>
+    /// 릴리스 태그나 zip 경로 조각이 단일 Windows 파일/폴더 이름으로 안전한지 확인한다.
+    /// 경로 구분자, 상위 이동(..), 끝 점·공백, Windows 예약 장치명(CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM1..9, LPT1..9)을 거부한다.
+    /// </summary>
+    public static bool IsSafePathSegment(string? segment)
+    {
+        if (string.IsNullOrEmpty(segment)) return false;
+        if (segment is "." or "..") return false;
+        if (segment.EndsWith('.') || segment.EndsWith(' ')) return false;
+        if (segment.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0) return false;
+        if (segment.Any(c => c < 0x20)) return false;
+
+        var dot = segment.IndexOf('.');
+        var stem = dot >= 0 ? segment[..dot] : segment;
+        return !IsReservedDeviceName(stem);
+    }
+
+    private static bool IsReservedDeviceName(string name)
+    {
+        if (name.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("NUL", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("CONIN$", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return name.Length == 4 &&
+               name[3] is >= '1' and <= '9' &&
+               (name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("LPT", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>GitHub releases API 응답을 읽는다. 태그를 버전으로 읽지 못했거나 경로로 안전하지 않은 릴리스는 뺀다.</summary>
     public static List<MelonRelease> ParseReleases(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -148,6 +181,7 @@ public static class MelonVersions
         foreach (var release in doc.RootElement.EnumerateArray())
         {
             var tag = release.GetProperty("tag_name").GetString() ?? "";
+            if (!IsSafePathSegment(tag)) continue;
             var version = Parse(tag);
             if (version is null) continue;
 
@@ -203,7 +237,8 @@ public static class MelonReleaseClient
         var match = System.Text.RegularExpressions.Regex.Match(
             text,
             @"\b[0-9A-Fa-f]{128}\b",
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(2));
         return match.Success ? match.Value : null;
     }
 
@@ -222,6 +257,8 @@ public static class MelonReleaseClient
     /// <summary>캐시에 크기가 맞는 zip 이 있으면 그것을, 없으면 받아서 경로를 돌려준다.</summary>
     public static async Task<string> GetZipAsync(MelonRelease release, PeArch arch)
     {
+        if (!MelonVersions.IsSafePathSegment(release.Tag))
+            throw new InvalidDataException($"안전하지 않은 릴리스 태그입니다: {release.Tag}");
         var asset = release.Zips[arch];
         var directory = Path.Combine(CacheDirectory, release.Tag);
         var path = Path.Combine(directory, asset.Name);

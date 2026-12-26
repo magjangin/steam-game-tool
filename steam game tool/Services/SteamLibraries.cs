@@ -175,7 +175,7 @@ public static class SteamLibraries
                     try
                     {
                         var text = File.ReadAllText(vdf);
-                        foreach (Match m in Regex.Matches(text, "\"path\"\\s*\"([^\"]+)\""))
+                        foreach (Match m in Regex.Matches(text, "\"path\"\\s*\"([^\"]+)\"", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2)))
                         {
                             var parsed = m.Groups[1].Value.Replace("\\\\", "\\");
                             if (Directory.Exists(parsed) && libs.Add(parsed))
@@ -237,7 +237,8 @@ public static class SteamLibraries
     {
         try
         {
-            var steamapps = Directory.GetParent(commonDir);
+            var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(commonDir));
+            var steamapps = Directory.GetParent(normalized);
             if (steamapps is null) return null;
             if (!steamapps.Name.Equals("steamapps", StringComparison.OrdinalIgnoreCase)) return null;
             return steamapps.Parent?.FullName;

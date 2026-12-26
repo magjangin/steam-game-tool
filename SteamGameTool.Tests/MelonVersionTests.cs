@@ -151,4 +151,39 @@ public class MelonVersionTests
         Assert.True(rule.IsSatisfiedBy(Version.Parse("0.6.0")));
         Assert.False(rule.IsSatisfiedBy(Version.Parse("0.7.3")));
     }
+
+    [Theory]
+    [InlineData("v0.7.5", true)]
+    [InlineData("v0.7.5-beta.1", true)]
+    [InlineData("CON", false)]
+    [InlineData("prn.txt", false)]
+    [InlineData("AUX", false)]
+    [InlineData("NUL.zip", false)]
+    [InlineData("CONIN$", false)]
+    [InlineData("CONOUT$", false)]
+    [InlineData("COM1", false)]
+    [InlineData("LPT9.log", false)]
+    [InlineData("..", false)]
+    [InlineData(".", false)]
+    [InlineData("v0.7.5.", false)]
+    [InlineData("v0.7.5 ", false)]
+    [InlineData("v0.7.5/evil", false)]
+    [InlineData(@"v0.7.5\evil", false)]
+    [InlineData("v0.7.5:stream", false)]
+    public void ValidatesSafeWindowsPathSegments(string segment, bool expected) =>
+        Assert.Equal(expected, MelonVersions.IsSafePathSegment(segment));
+
+    [Fact]
+    public void ParseReleasesSkipsUnsafeTagNames()
+    {
+        const string json = """
+        [
+          { "tag_name": "v0.7.5-..\\evil", "prerelease": false, "assets": [] },
+          { "tag_name": "v0.7.5.", "prerelease": false, "assets": [] },
+          { "tag_name": "v0.7.5", "prerelease": false, "assets": [] }
+        ]
+        """;
+        var releases = MelonVersions.ParseReleases(json);
+        Assert.Equal(["v0.7.5"], releases.Select(r => r.Tag));
+    }
 }

@@ -19,10 +19,19 @@ namespace steam_game_tool
         /// <summary>일괄 변경 중에는 게임마다 오는 변경 알림으로 전체 체크박스를 다시 세지 않는다(게임 수의 제곱만큼 돌았다).</summary>
         private bool _bulkChecking;
 
+        /// <summary>창이 닫힌 뒤 도착하는 비동기 콜백·모달 호출을 막는다.</summary>
+        private bool _isClosed;
+
         public MainWindow()
         {
             InitializeComponent();
             GameList.ItemsSource = _view;
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _isClosed = true;
+            base.OnClosed(e);
         }
 
         /// <summary>
@@ -73,6 +82,7 @@ namespace steam_game_tool
                         check = check.Merge(ScanInventory.Check(ScanInventory.BaselineOf(previous), ScanInventory.BaselineOf(scanned)));
                     return (scanned, check);
                 });
+                if (_isClosed) return;
 
                 if (_last is not null)
                 {
@@ -101,12 +111,13 @@ namespace steam_game_tool
             }
             catch (Exception ex)
             {
+                if (_isClosed) return;
                 SummaryText.Text = "스캔 중 오류가 발생했습니다.";
                 StatusText.Text = ex.Message;
             }
             finally
             {
-                SetBusy(false);
+                if (!_isClosed) SetBusy(false);
             }
         }
 
@@ -126,7 +137,7 @@ namespace steam_game_tool
                     long prev = System.Threading.Volatile.Read(ref lastPostTick);
                     if (now - prev < 50) return;
                     if (System.Threading.Interlocked.CompareExchange(ref lastPostTick, now, prev) != prev) return;
-                    Dispatcher.UIThread.Post(() => { if (running) StatusText.Text = msg; });
+                    Dispatcher.UIThread.Post(() => { if (running && !_isClosed) StatusText.Text = msg; });
                 }));
             }
             finally

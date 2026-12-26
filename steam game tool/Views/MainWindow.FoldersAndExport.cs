@@ -21,12 +21,13 @@ namespace steam_game_tool
                     Title = "steamapps\\common 폴더 선택",
                     AllowMultiple = false,
                 });
+                if (_isClosed) return;
                 var path = folders.FirstOrDefault()?.TryGetLocalPath();
                 if (!string.IsNullOrEmpty(path)) RootBox.Text = path;
             }
             catch (Exception ex)
             {
-                StatusText.Text = "폴더 선택 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "폴더 선택 실패: " + ex.Message;
             }
         }
 
@@ -39,6 +40,7 @@ namespace steam_game_tool
                     Title = "추가할 폴더(라이브러리 또는 단일 게임 보존본) 선택",
                     AllowMultiple = true,
                 });
+                if (_isClosed) return;
                 var paths = folders.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
                 if (paths.Count > 0)
                 {
@@ -50,7 +52,7 @@ namespace steam_game_tool
             }
             catch (Exception ex)
             {
-                StatusText.Text = "폴더 추가 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "폴더 추가 실패: " + ex.Message;
             }
         }
 
@@ -65,13 +67,14 @@ namespace steam_game_tool
             try
             {
                 var found = await Task.Run(SteamScanner.FindCommonFolders);
+                if (_isClosed) return;
                 StatusText.Text = found.Count > 0
                     ? "자동 감지된 폴더: " + string.Join("  |  ", found)
                     : "자동 감지 실패 — 폴더를 직접 지정하세요.";
             }
             catch (Exception ex)
             {
-                StatusText.Text = "자동 감지 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "자동 감지 실패: " + ex.Message;
             }
         }
 
@@ -98,7 +101,7 @@ namespace steam_game_tool
                         new FilePickerFileType("텍스트 파일") { Patterns = new[] { "*.txt" } },
                     },
                 });
-                if (file is null) return;
+                if (file is null || _isClosed) return;
 
                 var gamesOnly = GamesOnlyCheck.IsChecked == true;
                 var last = _last!;
@@ -108,11 +111,11 @@ namespace steam_game_tool
                     await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
                     await writer.WriteAsync(text);
                 }
-                StatusText.Text = $"저장 완료: {file.TryGetLocalPath()} ({_view.Count}개)";
+                if (!_isClosed) StatusText.Text = $"저장 완료: {file.TryGetLocalPath()} ({_view.Count}개)";
             }
             catch (Exception ex)
             {
-                StatusText.Text = "저장 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "저장 실패: " + ex.Message;
             }
         }
 
@@ -133,17 +136,17 @@ namespace steam_game_tool
                     AllowMultiple = false,
                 });
                 var folder = folders.FirstOrDefault()?.TryGetLocalPath();
-                if (string.IsNullOrEmpty(folder)) return;
+                if (string.IsNullOrEmpty(folder) || _isClosed) return;
 
                 // 보기 콤보박스 항목을 그대로 따른다. 화면 목록과 저장 목록이 어긋나지 않게 한다.
                 var markers = FilterCombo.Items.OfType<ComboBoxItem>().Select(i => i.Tag).OfType<Marker>().ToArray();
                 var gamesOnly = GamesOnlyCheck.IsChecked == true;
                 var written = await Task.Run(() => ExportLists.WriteAll(result, markers, gamesOnly, folder));
-                StatusText.Text = $"저장 완료: {folder} (파일 {written.Count}개)";
+                if (!_isClosed) StatusText.Text = $"저장 완료: {folder} (파일 {written.Count}개)";
             }
             catch (Exception ex)
             {
-                StatusText.Text = "저장 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "저장 실패: " + ex.Message;
             }
         }
     }

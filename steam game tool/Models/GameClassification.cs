@@ -10,7 +10,7 @@ public sealed record PlayerSelection(BackendEvidence? Player, string Reason, str
 
 public static partial class GameClassification
 {
-    [GeneratedRegex(@"[^\p{L}\p{Nd}]")]
+    [GeneratedRegex(@"[^\p{L}\p{Nd}]", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex NonAlphanumeric();
 
     private static string Key(string value) =>

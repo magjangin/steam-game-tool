@@ -15,3 +15,11 @@ publish/
 # 임시 파일
 *.tmp
 *.part
+
+# 비밀키·인증서·환경 변수
+*.pfx
+*.snk
+*.key
+*.pem
+.env
+.env.*

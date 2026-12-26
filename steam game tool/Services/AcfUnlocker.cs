@@ -252,7 +252,8 @@ public static class AcfUnlocker
             text,
             @"(""AutoUpdateBehavior""\s+"")[^""]*("")",
             "${1}0${2}",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(2));
 
         var launcherPath = SteamCatalog.AcfValue(updated, "LauncherPath");
         if (IsCorruptedLauncherPath(launcherPath))
@@ -264,7 +265,8 @@ public static class AcfUnlocker
                     updated,
                     @"(""LauncherPath""\s+"")[^""]*("")",
                     m => m.Groups[1].Value + validLauncher + m.Groups[2].Value,
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                    TimeSpan.FromSeconds(2));
             }
         }
 

@@ -56,6 +56,7 @@ namespace steam_game_tool
             {
                 StatusText.Text = "Steam 매니페스트(appmanifest_*.acf)를 살피는 중...";
                 var targets = await Task.Run(() => AcfUnlocker.InspectAll(typed.Count > 0 ? typed : null));
+                if (_isClosed) return;
                 if (targets.Count == 0)
                 {
                     StatusText.Text = "Steam 라이브러리에서 appmanifest_*.acf 파일을 찾지 못했습니다.";
@@ -75,13 +76,15 @@ namespace steam_game_tool
 
                 if (!await TextDialog.ShowAsync(this, "ACF 잠금 해제", report, $"{ready}개 잠금 해제", "취소"))
                 {
-                    StatusText.Text = "ACF 잠금 해제를 취소했습니다.";
+                    if (!_isClosed) StatusText.Text = "ACF 잠금 해제를 취소했습니다.";
                     return;
                 }
+                if (_isClosed) return;
 
                 Spinner.IsVisible = true;
                 var outcomes = await RunWithProgressAsync(report =>
                     AcfUnlocker.UnlockAll(targets, (i, n, t) => report($"ACF 잠금 해제 중 {i}/{n}: {t.Name}")));
+                if (_isClosed) return;
 
                 var failed = outcomes.Where(o => o.Error is not null).ToList();
                 var succeeded = outcomes.Count - failed.Count;
@@ -104,11 +107,11 @@ namespace steam_game_tool
             }
             catch (Exception ex)
             {
-                StatusText.Text = "ACF 잠금 해제 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "ACF 잠금 해제 실패: " + ex.Message;
             }
             finally
             {
-                SetBusy(false);
+                if (!_isClosed) SetBusy(false);
             }
         }
 
@@ -134,9 +137,10 @@ namespace steam_game_tool
                 try { releases = await MelonReleaseClient.FetchAsync(); }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
-                    StatusText.Text = $"GitHub 에 접속하지 못했습니다 ({ex.Message}). 「MelonLoader 설치 ▸ zip 직접 선택…」으로 설치할 수 있습니다.";
+                    if (!_isClosed) StatusText.Text = $"GitHub 에 접속하지 못했습니다 ({ex.Message}). 「MelonLoader 설치 ▸ zip 직접 선택…」으로 설치할 수 있습니다.";
                     return;
                 }
+                if (_isClosed) return;
 
                 MelonRequirement? selectedRule = null;
                 if (pickVersion)
@@ -149,6 +153,7 @@ namespace steam_game_tool
                     }
                     Spinner.IsVisible = false;
                     var chosen = await TextDialog.PickMelonReleaseAsync(this, selectable);
+                    if (_isClosed) return;
                     if (chosen is null)
                     {
                         StatusText.Text = "MelonLoader 버전 선택을 취소했습니다.";
@@ -184,16 +189,17 @@ namespace steam_game_tool
                 }
 
                 var plans = await Task.Run(() => MelonLoaderInstaller.PlanAuto(targets, releases, packages, replace));
+                if (_isClosed) return;
                 var scope = "대상 범위: 보기와 상관없이 전체 Unity 게임" + (GamesOnlyCheck.IsChecked == true ? "(게임만)" : "") + " 중 체크된 게임\n\n";
                 await ConfirmAndInstallAsync(plans, scope + MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount, releases, selectedRule), uncheckedCount);
             }
             catch (Exception ex)
             {
-                StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
             }
             finally
             {
-                SetBusy(false);
+                if (!_isClosed) SetBusy(false);
             }
         }
 
@@ -208,9 +214,10 @@ namespace steam_game_tool
                 try { releases = await MelonReleaseClient.FetchAsync(); }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
-                    StatusText.Text = $"GitHub 에 접속하지 못했습니다 ({ex.Message}).";
+                    if (!_isClosed) StatusText.Text = $"GitHub 에 접속하지 못했습니다 ({ex.Message}).";
                     return;
                 }
+                if (_isClosed) return;
 
                 var selectable = MelonVersions.SelectableReleases(releases);
                 if (selectable.Count == 0)
@@ -248,6 +255,8 @@ namespace steam_game_tool
 
                 Spinner.IsVisible = true;
                 var arches = chosen.Zips.Keys.OrderByDescending(a => a == PeArch.X64).ToList();
+                if (!MelonVersions.IsSafePathSegment(chosen.Tag))
+                    throw new InvalidDataException($"안전하지 않은 릴리스 태그입니다: {chosen.Tag}");
                 var targetDir = Path.Combine(destRoot, chosen.Tag);
                 Directory.CreateDirectory(targetDir);
 
@@ -269,6 +278,7 @@ namespace steam_game_tool
                 });
 
                 var totalMb = saved.Sum(s => s.Size) / (1024.0 * 1024.0);
+                if (_isClosed) return;
                 StatusText.Text = $"MelonLoader {chosen.Tag} zip 다운로드 완료 ({saved.Count}개, {totalMb:F1} MB): {targetDir}";
 
                 var lines = saved.Select(s => $"- {s.Arch.ToString().ToLowerInvariant()}: {Path.GetFileName(s.Path)} ({s.Size / (1024.0 * 1024.0):F1} MB)");
@@ -284,6 +294,7 @@ namespace steam_game_tool
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                if (_isClosed) return;
                 StatusText.Text = $"MelonLoader zip 다운로드 실패 (보안 프로그램/권한 확인): {ex.Message}";
                 Spinner.IsVisible = false;
                 await TextDialog.ShowAsync(this, "MelonLoader 다운로드 실패",
@@ -291,11 +302,11 @@ namespace steam_game_tool
             }
             catch (Exception ex)
             {
-                StatusText.Text = "MelonLoader zip 다운로드 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "MelonLoader zip 다운로드 실패: " + ex.Message;
             }
             finally
             {
-                SetBusy(false);
+                if (!_isClosed) SetBusy(false);
             }
         }
 
@@ -319,8 +330,9 @@ namespace steam_game_tool
                     },
                 });
                 var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
-                if (paths.Count == 0) return;
+                if (paths.Count == 0 || _isClosed) return;
                 _melonZipFolder = await files[0].GetParentAsync();
+                if (_isClosed) return;
 
                 var replace = MelonReplaceCheck.IsChecked == true;
                 StatusText.Text = "설치 대상을 확인하는 중...";
@@ -329,15 +341,16 @@ namespace steam_game_tool
                     var opened = MelonLoaderInstaller.OpenPackages(paths);
                     return (opened, MelonLoaderInstaller.Plan(games, opened, replace));
                 });
+                if (_isClosed) return;
                 await ConfirmAndInstallAsync(plans, MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount), uncheckedCount);
             }
             catch (Exception ex)
             {
-                StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
             }
             finally
             {
-                SetBusy(false);
+                if (!_isClosed) SetBusy(false);
             }
         }
 
@@ -351,6 +364,7 @@ namespace steam_game_tool
             try
             {
                 var builds = await Task.Run(() => CustomMelonBuilds.List());
+                if (_isClosed) return;
                 Spinner.IsVisible = false;
                 if (builds.Count == 0)
                 {
@@ -358,6 +372,7 @@ namespace steam_game_tool
                     return;
                 }
                 var chosen = await TextDialog.PickCustomMelonAsync(this, builds);
+                if (_isClosed) return;
                 if (chosen is null)
                 {
                     StatusText.Text = "MelonLoader 빌드 선택을 취소했습니다.";
@@ -373,16 +388,17 @@ namespace steam_game_tool
                     var targets = games.AsParallel().AsOrdered().Select(MelonLoaderInstaller.Inspect).ToList();
                     return (opened, MelonLoaderInstaller.PlanCustom(targets, opened, replace));
                 });
+                if (_isClosed) return;
                 await ConfirmAndInstallAsync(plans,
                     "대상 범위: 지금 보기 목록에서 체크된 게임\n\n" + MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount), uncheckedCount);
             }
             catch (Exception ex)
             {
-                StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "MelonLoader 설치 실패: " + ex.Message;
             }
             finally
             {
-                SetBusy(false);
+                if (!_isClosed) SetBusy(false);
             }
         }
 
@@ -409,22 +425,24 @@ namespace steam_game_tool
                 Spinner.IsVisible = true;
                 StatusText.Text = "MelonLoader 빌드를 넣는 중...";
                 var added = await Task.Run(() => CustomMelonBuilds.Import(source));
+                if (_isClosed) return;
                 StatusText.Text = "직접 만든 빌드를 넣었습니다: " +
                     string.Join(", ", added.Select(b => $"{b.Tag} ({string.Join("·", b.Zips.Keys.OrderDescending().Select(MelonLoaderInstaller.Describe))})")) +
                     $" — {CustomMelonBuilds.DefaultRoot}";
             }
             catch (Exception ex)
             {
-                StatusText.Text = "직접 만든 빌드 추가 실패: " + ex.Message;
+                if (!_isClosed) StatusText.Text = "직접 만든 빌드 추가 실패: " + ex.Message;
             }
             finally
             {
-                SetBusy(false);
+                if (!_isClosed) SetBusy(false);
             }
         }
 
         private async Task ConfirmAndInstallAsync(List<MelonPlan> plans, string report, int uncheckedCount)
         {
+            if (_isClosed) return;
             Spinner.IsVisible = false;
             var ready = plans.Count(p => p.Skip == MelonSkip.None);
             if (ready == 0)
@@ -435,13 +453,15 @@ namespace steam_game_tool
             }
             if (!await TextDialog.ShowAsync(this, "MelonLoader 설치", report, $"{ready}개 설치", "취소"))
             {
-                StatusText.Text = "MelonLoader 설치를 취소했습니다.";
+                if (!_isClosed) StatusText.Text = "MelonLoader 설치를 취소했습니다.";
                 return;
             }
+            if (_isClosed) return;
 
             Spinner.IsVisible = true;
             var outcomes = await RunWithProgressAsync(report =>
                 MelonLoaderInstaller.InstallAll(plans, (i, n, g) => report($"MelonLoader 설치 중 {i}/{n}: {g.DisplayName}")));
+            if (_isClosed) return;
 
             var failed = outcomes.Where(o => o.Error is not null).ToList();
             var replaced = outcomes.Count(o => o.Error is null && o.Plan.Replaces);
