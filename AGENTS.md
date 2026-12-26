@@ -39,6 +39,7 @@
 - **런타임/UI:** `.NET 10.0` (`net10.0-windows`) + `Avalonia 12.2.2` (`steam game tool.slnx`, `SteamGameTool.Tests` xUnit).
 - **스캔 및 판별 (`SteamLibraries.cs`, `SteamScanner.cs`, `SteamCatalog.cs`, `UnityInspector.cs`, `BackendDetection`):**
   - 레지스트리·`libraryfolders.vdf`·드라이브 루트 보존본을 스캔하고 `appmanifest_*.acf` / Unity 백엔드(Mono / 레거시 / MBE / IL2CPP / 중첩)를 병렬 판별한다.
+  - 앱 종류는 `appcache\appinfo\appinfo_00~ff.vdf`(매직 `0x0756442A`)에서 읽는다. 2026-12 무렵부터 Steam이 `appinfo.vdf` 한 개를 256개로 나눠 저장해, 예전 코드로는 종류가 하나도 안 나와 사운드트랙·앱이 게임으로 섞였다(2026-12-26 실측: 설치 1,217개 중 33개). 예전 파일은 나뉜 폴더가 없을 때만 읽는다. 구조는 `ReadShard` 주석에 있다. 비공개 형식이라 또 바뀔 수 있으니, 종류가 안 나오면 이 폴더의 매직부터 볼 것. 같은 코드가 `steam random tool`·`steam game tool`·`steam unreal tool`(C#)과 `steam-random-tool-rs`(Rust)에 있으니 한 곳만 고치지 말 것.
   - VDF 읽기 최적화 및 병렬 스캔/내보내기/MelonLoader 점검/패키지 준비 적용.
 - **MelonLoader 설치 및 ACF 잠금 해제 (`MelonLoaderInstaller.cs`, `MelonLoaderReleases.cs`, `AcfUnlocker.cs`):**
   - GitHub Releases API(`LavaGang/MelonLoader`)로 릴리즈를 조회해 MelonLoader를 설치하고, `appmanifest_*.acf` 읽기 전용/자동 업데이트 차단 해제 기능(`AcfUnlocker`)을 제공한다.

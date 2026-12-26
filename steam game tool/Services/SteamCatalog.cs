@@ -117,8 +117,7 @@ namespace steam_game_tool
 
             if (steamPath is not null && catalog._byInstallDir.Count > 0)
             {
-                var appinfo = Path.Combine(steamPath, "appcache", "appinfo.vdf");
-                var types = AppInfoCache.TryReadTypes(appinfo, onWarning);
+                var types = AppInfoCache.TryReadInstalledTypes(Path.Combine(steamPath, "appcache"), onWarning);
                 if (types.Count > 0)
                 {
                     catalog.HasTypeInfo = true;
@@ -189,6 +188,10 @@ namespace steam_game_tool
         private const uint Magic27 = 0x07564427;   // 문자열 키 인라인
         private const uint Magic28 = 0x07564428;   // + binaryDataSha1
         private const uint Magic29 = 0x07564429;   // + 문자열 테이블(키가 인덱스)
+        private const uint Magic2A = 0x0756442A;   // appinfo\appinfo_00~ff.vdf 로 나뉜 조각 파일
+
+        private const int ShardIndexEntrySize = 80;
+        private const int Sha1Size = 20;
 
         // 바이너리 VDF 노드 종류.
         private const int NodeObject = 0x00;
@@ -201,6 +204,34 @@ namespace steam_game_tool
         private const int NodeUInt64 = 0x07;
         private const int NodeEnd = 0x08;
         private const int NodeInt64 = 0x0A;
+
+        /// <summary>
+        /// Steam 의 <c>appcache</c> 폴더에서 앱 종류를 모두 읽는다.
+        /// <para>
+        /// 2026-12 무렵부터 Steam 은 <c>appinfo.vdf</c> 하나 대신 <c>appinfo\appinfo_00.vdf</c>~<c>ff</c>
+        /// 256개로 나눠 저장한다. 나뉜 파일이 있으면 그것을 쓰고, 없으면 예전 파일을 읽는다.
+        /// </para>
+        /// </summary>
+        public static Dictionary<uint, SteamAppType> TryReadInstalledTypes(
+            string appcachePath, Action<string>? onWarning = null)
+        {
+            var result = new Dictionary<uint, SteamAppType>();
+            var shardDir = Path.Combine(appcachePath, "appinfo");
+            if (Directory.Exists(shardDir))
+            {
+                string[] shards = [];
+                try { shards = Directory.GetFiles(shardDir, "appinfo_*.vdf"); }
+                catch (Exception ex) { onWarning?.Invoke($"{shardDir}: {ex.Message}"); }
+
+                // 조각 하나를 못 읽어도 나머지는 쓴다.
+                foreach (var shard in shards)
+                    foreach (var (appid, type) in TryReadTypes(shard, onWarning))
+                        result[appid] = type;
+            }
+            return result.Count > 0
+                ? result
+                : TryReadTypes(Path.Combine(appcachePath, "appinfo.vdf"), onWarning);
+        }
 
         /// <summary>appid → 앱 종류. 읽지 못하면 빈 사전.</summary>
         public static Dictionary<uint, SteamAppType> TryReadTypes(
@@ -215,7 +246,7 @@ namespace steam_game_tool
             }
             catch (Exception ex)
             {
-                onWarning?.Invoke($"appinfo.vdf: {ex.Message}");
+                onWarning?.Invoke($"{Path.GetFileName(path)}: {ex.Message}");
                 return new Dictionary<uint, SteamAppType>();
             }
         }
@@ -226,6 +257,7 @@ namespace steam_game_tool
 
             var magic = (uint)ReadInt32(fs);
             ReadInt32(fs);                                  // universe
+            if (magic == Magic2A) return ReadShard(fs);
             if (magic != Magic27 && magic != Magic28 && magic != Magic29)
                 return result;                              // 모르는 버전 — 조용히 포기
 
@@ -280,6 +312,61 @@ namespace steam_game_tool
                 fs.Position = end;
             }
 
+            return result;
+        }
+
+        /// <summary>
+        /// 나뉜 조각 파일 하나를 읽는다. 헤더 44바이트(매직, 유니버스, 조각 번호, 조각 수, 앱 수, 색인 크기,
+        /// 문자열 수, 문자열 크기, 본문 크기, CRC 2개) → 앱마다 80바이트 색인(appid, 본문 위치, 크기, …)
+        /// → 문자열 → 본문(앱마다 sha1 20바이트 + KV 트리) 순서다. 호출 시점의 위치는 유니버스 바로 뒤.
+        /// </summary>
+        private static Dictionary<uint, SteamAppType> ReadShard(Stream fs)
+        {
+            var result = new Dictionary<uint, SteamAppType>();
+            if (fs.Length < 44) return result;
+
+            ReadInt32(fs);                                  // 조각 번호
+            ReadInt32(fs);                                  // 조각 수
+            long apps = (uint)ReadInt32(fs);
+            long indexSize = (uint)ReadInt32(fs);
+            long stringCount = (uint)ReadInt32(fs);
+            long stringSize = (uint)ReadInt32(fs);
+            long dataSize = (uint)ReadInt32(fs);
+            fs.Position += 8;                               // CRC 2개
+
+            long indexStart = fs.Position;
+            long stringStart = indexStart + indexSize;
+            long dataStart = stringStart + stringSize;
+            if (indexSize != apps * ShardIndexEntrySize || stringCount > stringSize
+                || dataStart + dataSize > fs.Length)
+                return result;                              // 잘렸거나 구조가 또 바뀐 파일
+
+            fs.Position = stringStart;
+            var strings = new string[stringCount];
+            for (int i = 0; i < strings.Length; i++) strings[i] = ReadCString(fs);
+            int iCommon = IndexOf(strings, "common");
+            int iType = IndexOf(strings, "type");
+            if (iCommon < 0 || iType < 0) return result;
+
+            for (long i = 0; i < apps; i++)
+            {
+                fs.Position = indexStart + i * ShardIndexEntrySize;
+                uint appid = (uint)ReadInt32(fs);
+                long offset = (uint)ReadInt32(fs);
+                long size = (uint)ReadInt32(fs);
+                if (size <= Sha1Size || offset + size > dataSize) continue;
+
+                fs.Position = dataStart + offset + Sha1Size;
+                try
+                {
+                    var raw = FindType(fs, strings, iCommon, iType, directlyInCommon: false, depth: 0);
+                    if (raw is not null) result[appid] = SteamCatalog.MapType(raw);
+                }
+                catch (Exception)
+                {
+                    // 앱 하나가 이상해도 나머지는 계속 읽는다. 위치는 색인에서 다시 잡는다.
+                }
+            }
             return result;
         }
 
