@@ -277,7 +277,9 @@ namespace steam_game_tool
                 Spinner.IsVisible = false;
                 if (await TextDialog.ShowAsync(this, "MelonLoader 다운로드 완료", report, "폴더 열기", "닫기"))
                 {
-                    using var _ = Process.Start(new ProcessStartInfo("explorer.exe", $"\"{targetDir}\"") { UseShellExecute = true });
+                    var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                    psi.ArgumentList.Add(targetDir);
+                    using var _ = Process.Start(psi);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

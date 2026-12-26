@@ -200,7 +200,10 @@ public static class MelonReleaseClient
         var text = bytes is [0xFF, 0xFE, ..] ? System.Text.Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2)
             : bytes is [0xFE, 0xFF, ..] ? System.Text.Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2)
             : System.Text.Encoding.UTF8.GetString(bytes).Replace("\0", "");
-        var match = System.Text.RegularExpressions.Regex.Match(text, @"\b[0-9A-Fa-f]{128}\b");
+        var match = System.Text.RegularExpressions.Regex.Match(
+            text,
+            @"\b[0-9A-Fa-f]{128}\b",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         return match.Success ? match.Value : null;
     }
 

@@ -11,3 +11,7 @@ publish/
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# 임시 파일
+*.tmp
+*.part

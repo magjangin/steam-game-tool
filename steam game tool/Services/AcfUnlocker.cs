@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -101,7 +102,7 @@ public static class AcfUnlocker
 
         var text = File.ReadAllText(fullPath, Encoding.UTF8);
         var idText = SteamCatalog.AcfValue(text, "appid");
-        uint? appId = uint.TryParse(idText, out var parsedId) ? parsedId : null;
+        uint? appId = uint.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedId) ? parsedId : null;
 
         var name = SteamCatalog.AcfValue(text, "name")
                    ?? SteamCatalog.AcfValue(text, "installdir")
@@ -251,7 +252,7 @@ public static class AcfUnlocker
             text,
             @"(""AutoUpdateBehavior""\s+"")[^""]*("")",
             "${1}0${2}",
-            RegexOptions.IgnoreCase);
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         var launcherPath = SteamCatalog.AcfValue(updated, "LauncherPath");
         if (IsCorruptedLauncherPath(launcherPath))
@@ -263,7 +264,7 @@ public static class AcfUnlocker
                     updated,
                     @"(""LauncherPath""\s+"")[^""]*("")",
                     m => m.Groups[1].Value + validLauncher + m.Groups[2].Value,
-                    RegexOptions.IgnoreCase);
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             }
         }
 
