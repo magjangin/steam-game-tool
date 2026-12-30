@@ -101,8 +101,13 @@ public static class MelonVersions
         }
         try
         {
-            var any = Directory.EnumerateFiles(root, "MelonLoader.dll", SearchOption.AllDirectories).FirstOrDefault();
-            return any is null ? null : FromFile(any);
+            // Il2CppAssemblies·Dependencies 등 수백 개 파일이 든 깊은 폴더까지 재귀 탐색하면 크게 멈추므로 1단계 하위 폴더만 확인한다.
+            foreach (var dir in Directory.EnumerateDirectories(root))
+            {
+                var dll = Path.Combine(dir, "MelonLoader.dll");
+                if (File.Exists(dll)) return FromFile(dll);
+            }
+            return null;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }

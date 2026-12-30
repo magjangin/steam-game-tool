@@ -163,13 +163,26 @@ namespace steam_game_tool
                     Spinner.IsVisible = true;
                 }
 
-                StatusText.Text = "설치 대상을 살피는 중...";
-                var targets = await Task.Run(() => games
-                    .AsParallel()
-                    .AsOrdered()
-                    .Select(MelonLoaderInstaller.Inspect)
-                    .Select(t => selectedRule is not null && t.Requirement is not null ? t with { Requirement = selectedRule } : t)
-                    .ToList());
+                StatusText.Text = $"설치 대상을 살피는 중 (0/{games.Count})...";
+                var maxDop = Math.Clamp(Environment.ProcessorCount, 2, 6);
+                var targets = await RunWithProgressAsync(report =>
+                {
+                    var done = 0;
+                    return games
+                        .AsParallel()
+                        .AsOrdered()
+                        .WithDegreeOfParallelism(maxDop)
+                        .Select(g =>
+                        {
+                            var inspected = MelonLoaderInstaller.Inspect(g);
+                            if (selectedRule is not null && inspected.Requirement is not null)
+                                inspected = inspected with { Requirement = selectedRule };
+                            var count = System.Threading.Interlocked.Increment(ref done);
+                            report($"설치 대상을 살피는 중 ({count}/{games.Count}): {g.DisplayName}");
+                            return inspected;
+                        })
+                        .ToList();
+                });
 
                 var required = MelonLoaderInstaller.RequiredDownloads(targets, releases, replace);
                 List<MelonPackage> packages;
@@ -188,6 +201,7 @@ namespace steam_game_tool
                     packages = (await Task.WhenAll(pkgTasks)).ToList();
                 }
 
+                StatusText.Text = "설치 계획을 세우는 중...";
                 var plans = await Task.Run(() => MelonLoaderInstaller.PlanAuto(targets, releases, packages, replace));
                 if (_isClosed) return;
                 var scope = "대상 범위: 보기와 상관없이 전체 Unity 게임" + (GamesOnlyCheck.IsChecked == true ? "(게임만)" : "") + " 중 체크된 게임\n\n";
@@ -335,11 +349,25 @@ namespace steam_game_tool
                 if (_isClosed) return;
 
                 var replace = MelonReplaceCheck.IsChecked == true;
-                StatusText.Text = "설치 대상을 확인하는 중...";
-                var (packages, plans) = await Task.Run(() =>
+                StatusText.Text = $"설치 대상을 확인하는 중 (0/{games.Count})...";
+                var maxDop = Math.Clamp(Environment.ProcessorCount, 2, 6);
+                var (packages, plans) = await RunWithProgressAsync(report =>
                 {
                     var opened = MelonLoaderInstaller.OpenPackages(paths);
-                    return (opened, MelonLoaderInstaller.Plan(games, opened, replace));
+                    var done = 0;
+                    var planned = games
+                        .AsParallel()
+                        .AsOrdered()
+                        .WithDegreeOfParallelism(maxDop)
+                        .Select(g =>
+                        {
+                            var plan = MelonLoaderInstaller.Plan(g, opened, replace);
+                            var count = System.Threading.Interlocked.Increment(ref done);
+                            report($"설치 대상을 확인하는 중 ({count}/{games.Count}): {g.DisplayName}");
+                            return plan;
+                        })
+                        .ToList();
+                    return (opened, planned);
                 });
                 if (_isClosed) return;
                 await ConfirmAndInstallAsync(plans, MelonLoaderInstaller.Summarize(plans, packages, uncheckedCount), uncheckedCount);
@@ -380,13 +408,27 @@ namespace steam_game_tool
                 }
 
                 Spinner.IsVisible = true;
-                StatusText.Text = "설치 대상을 살피는 중...";
+                StatusText.Text = $"설치 대상을 살피는 중 (0/{games.Count})...";
                 var replace = MelonReplaceCheck.IsChecked == true;
-                var (packages, plans) = await Task.Run(() =>
+                var maxDop = Math.Clamp(Environment.ProcessorCount, 2, 6);
+                var (packages, plans) = await RunWithProgressAsync(report =>
                 {
                     var opened = CustomMelonBuilds.Open(chosen);
-                    var targets = games.AsParallel().AsOrdered().Select(MelonLoaderInstaller.Inspect).ToList();
-                    return (opened, MelonLoaderInstaller.PlanCustom(targets, opened, replace));
+                    var done = 0;
+                    var planned = games
+                        .AsParallel()
+                        .AsOrdered()
+                        .WithDegreeOfParallelism(maxDop)
+                        .Select(g =>
+                        {
+                            var inspected = MelonLoaderInstaller.Inspect(g);
+                            var plan = MelonLoaderInstaller.PlanCustom(inspected, opened, replace);
+                            var count = System.Threading.Interlocked.Increment(ref done);
+                            report($"설치 대상을 살피는 중 ({count}/{games.Count}): {g.DisplayName}");
+                            return plan;
+                        })
+                        .ToList();
+                    return (opened, planned);
                 });
                 if (_isClosed) return;
                 await ConfirmAndInstallAsync(plans,
@@ -460,7 +502,8 @@ namespace steam_game_tool
 
             Spinner.IsVisible = true;
             var outcomes = await RunWithProgressAsync(report =>
-                MelonLoaderInstaller.InstallAll(plans, (i, n, g) => report($"MelonLoader 설치 중 {i}/{n}: {g.DisplayName}")));
+                MelonLoaderInstaller.InstallAll(plans,
+                    stageProgress: (i, n, g, stage) => report($"MelonLoader 설치 중 ({i}/{n}) · {stage}: {g.DisplayName}")));
             if (_isClosed) return;
 
             var failed = outcomes.Where(o => o.Error is not null).ToList();

@@ -311,13 +311,19 @@ public static class MelonLoaderInstaller
     /// 처음에는 모든 게임이 체크돼 있으므로 자동 설치의 제외 규칙(구형 레거시·지운 흔적)을 그대로 지킨다.
     /// </summary>
     public static List<MelonPlan> PlanCustom(IEnumerable<MelonTarget> targets, IReadOnlyCollection<MelonPackage> packages, bool replace) =>
-        targets.Select(t =>
-        {
-            if (AutoExclusion(t) is { } excluded) return new MelonPlan(t, excluded);
-            var package = packages.FirstOrDefault(p => p.Arch == t.Arch);
-            var installedIsFine = !t.MissingProxy && t.HasInstall && package is not null && IsSameBuild(t.TargetDir!, package);
-            return Finish(t, package, installedIsFine, replace, MelonSkip.NoPackage);
-        }).ToList();
+        targets.Select(t => PlanCustom(t, packages, replace)).ToList();
+
+    public static MelonPlan PlanCustom(MelonTarget target, IReadOnlyCollection<MelonPackage> packages, bool replace)
+    {
+        if (AutoExclusion(target) is { } excluded) return new MelonPlan(target, excluded);
+        var package = packages.FirstOrDefault(p => p.Arch == target.Arch);
+        // 버전 번호가 이미 다르면 같은 빌드일 수 없으므로 DLL 전체 CRC-32 읽기를 건너뛴다.
+        var versionMayMatch = target.InstalledVersion is null || package?.Version is null ||
+                              MelonVersions.Same(target.InstalledVersion, package.Version);
+        var installedIsFine = !target.MissingProxy && target.HasInstall && package is not null &&
+                              versionMayMatch && IsSameBuild(target.TargetDir!, package);
+        return Finish(target, package, installedIsFine, replace, MelonSkip.NoPackage);
+    }
 
     /// <summary>zip 을 직접 고르지 않은 일괄 설치에서 빼는 이유. 없으면 null.</summary>
     private static MelonSkip? AutoExclusion(MelonTarget target) =>
@@ -365,8 +371,11 @@ public static class MelonLoaderInstaller
         if (package is null) return new(target, missing);
         if (package.Breaks32Bit) return new(target, MelonSkip.Breaks32Bit, package);
 
+        // MelonLoader\ 폴더 자체가 없는 게임(!target.HasInstall)은 그 하위 파일 수백 개가 존재할 수 없으므로
+        // MelonLoader/ 항목의 File.Exists 반복을 건너뛴다(1,000+ 게임에서 수십만 번의 디스크 stat 제거).
         var conflict = package.Files
-            .Where(f => !(target.HasInstall && IsReplaced(f)))
+            .Where(f => !(target.HasInstall && IsReplaced(f))
+                        && !(!target.HasInstall && f.StartsWith("MelonLoader/", StringComparison.OrdinalIgnoreCase)))
             .Any(f => File.Exists(Path.Combine(target.TargetDir!, f)) || Directory.Exists(Path.Combine(target.TargetDir!, f)));
         return new(target, conflict ? MelonSkip.FileConflict : MelonSkip.None, package);
     }
@@ -376,26 +385,48 @@ public static class MelonLoaderInstaller
         entry.StartsWith("MelonLoader/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>설치 대상(Skip == None)만 차례로 설치한다. 한 게임의 실패가 나머지를 멈추지 않는다.</summary>
-    public static List<MelonOutcome> InstallAll(IReadOnlyList<MelonPlan> plans, Action<int, int, SteamGame>? progress = null)
+    public static List<MelonOutcome> InstallAll(IReadOnlyList<MelonPlan> plans, Action<int, int, SteamGame>? progress = null,
+        Action<int, int, SteamGame, string>? stageProgress = null)
     {
         var targets = plans.Where(p => p.Skip == MelonSkip.None).ToList();
         var outcomes = new List<MelonOutcome>(targets.Count);
-        for (var i = 0; i < targets.Count; i++)
+        var zipCache = new Dictionary<string, ZipArchive>(StringComparer.OrdinalIgnoreCase);
+        try
         {
-            progress?.Invoke(i + 1, targets.Count, targets[i].Game);
-            try
+            for (var i = 0; i < targets.Count; i++)
             {
-                Install(targets[i]);
-                outcomes.Add(new(targets[i], null));
+                var plan = targets[i];
+                progress?.Invoke(i + 1, targets.Count, plan.Game);
+                stageProgress?.Invoke(i + 1, targets.Count, plan.Game, "압축 푸는 중");
+                try
+                {
+                    ZipArchive? sharedZip = null;
+                    if (plan.Package is not null)
+                    {
+                        if (!zipCache.TryGetValue(plan.Package.ZipPath, out sharedZip))
+                        {
+                            sharedZip = ZipFile.OpenRead(plan.Package.ZipPath);
+                            zipCache[plan.Package.ZipPath] = sharedZip;
+                        }
+                    }
+                    Install(plan, sharedZip, stage => stageProgress?.Invoke(i + 1, targets.Count, plan.Game, stage));
+                    outcomes.Add(new(plan, null));
+                }
+                catch (UnauthorizedAccessException) { outcomes.Add(new(plan, "쓰기 권한이 없습니다")); }
+                catch (Exception ex) { outcomes.Add(new(plan, ex.Message)); }
             }
-            catch (UnauthorizedAccessException) { outcomes.Add(new(targets[i], "쓰기 권한이 없습니다")); }
-            catch (Exception ex) { outcomes.Add(new(targets[i], ex.Message)); }
+        }
+        finally
+        {
+            foreach (var zip in zipCache.Values) zip.Dispose();
         }
         return outcomes;
     }
 
     /// <summary>zip 을 대상 폴더에 푼다. 실패하면 이번에 만든 것을 지우고 옛 설치를 되돌린 뒤 예외를 다시 던진다.</summary>
-    public static void Install(MelonPlan plan)
+    public static void Install(MelonPlan plan) => Install(plan, sharedZip: null, onStage: null);
+
+    private static void Install(MelonPlan plan, ZipArchive? sharedZip, Action<string>? onStage)
     {
         if (plan.Skip != MelonSkip.None || plan.TargetDir is null || plan.Package is null)
             throw new InvalidOperationException("설치 대상이 아닌 계획입니다.");
@@ -403,11 +434,13 @@ public static class MelonLoaderInstaller
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plan.TargetDir)) + Path.DirectorySeparatorChar;
         var createdFiles = new List<string>();
         var createdDirs = new List<string>();
+        var ensuredDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.TrimEndingDirectorySeparator(root) };
         var moved = new List<(string From, string To)>();
 
         void EnsureDirectory(string dir)
         {
             dir = Path.TrimEndingDirectorySeparator(dir);
+            if (!ensuredDirs.Add(dir)) return;
             if (Directory.Exists(dir)) return;
             EnsureDirectory(Path.GetDirectoryName(dir)!);
             Directory.CreateDirectory(dir);
@@ -430,7 +463,9 @@ public static class MelonLoaderInstaller
                 }
             }
 
-            using (var zip = ZipFile.OpenRead(plan.Package.ZipPath))
+            var ownsZip = sharedZip is null;
+            var zip = sharedZip ?? ZipFile.OpenRead(plan.Package.ZipPath);
+            try
             {
                 foreach (var entry in zip.Entries)
                 {
@@ -458,6 +493,10 @@ public static class MelonLoaderInstaller
                     using var input = entry.Open();
                     input.CopyTo(output);
                 }
+            }
+            finally
+            {
+                if (ownsZip) zip.Dispose();
             }
 
             var missing = plan.Package.Files.Where(f => !File.Exists(Path.Combine(root, f))).ToList();
@@ -497,6 +536,7 @@ public static class MelonLoaderInstaller
         }
 
         // 여기부터는 설치가 끝난 뒤의 정리다. 실패해도 설치 결과는 그대로 둔다.
+        if (moved.Count > 0) onStage?.Invoke("옛 설치 정리 중");
         foreach (var (_, to) in moved)
         {
             try

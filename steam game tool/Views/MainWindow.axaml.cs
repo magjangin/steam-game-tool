@@ -128,16 +128,26 @@ namespace steam_game_tool
         private async Task<T> RunWithProgressAsync<T>(Func<Action<string>, T> work)
         {
             var running = true;
-            long lastPostTick = 0;
+            string? pending = null;
+            var scheduled = 0;
+            void Flush()
+            {
+                if (!running || _isClosed) return;
+                var msg = System.Threading.Interlocked.Exchange(ref pending, null);
+                if (msg is not null) StatusText.Text = msg;
+            }
             try
             {
                 return await Task.Run(() => work(msg =>
                 {
-                    long now = Environment.TickCount64;
-                    long prev = System.Threading.Volatile.Read(ref lastPostTick);
-                    if (now - prev < 50) return;
-                    if (System.Threading.Interlocked.CompareExchange(ref lastPostTick, now, prev) != prev) return;
-                    Dispatcher.UIThread.Post(() => { if (running && !_isClosed) StatusText.Text = msg; });
+                    // 마지막 메시지를 항상 보관해 두었다가 UI 스레드에 반영한다(50ms 내 드롭으로 앞 게임 이름에 멈춰 보이는 현상 방지).
+                    System.Threading.Interlocked.Exchange(ref pending, msg);
+                    if (System.Threading.Interlocked.CompareExchange(ref scheduled, 1, 0) != 0) return;
+                    _ = Task.Delay(50).ContinueWith(_ =>
+                    {
+                        System.Threading.Interlocked.Exchange(ref scheduled, 0);
+                        Dispatcher.UIThread.Post(Flush);
+                    }, TaskScheduler.Default);
                 }));
             }
             finally
