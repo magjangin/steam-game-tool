@@ -55,7 +55,9 @@ namespace steam_game_tool
             try
             {
                 StatusText.Text = "Steam 매니페스트(appmanifest_*.acf)를 살피는 중...";
-                var targets = await Task.Run(() => AcfUnlocker.InspectAll(typed.Count > 0 ? typed : null));
+                var targets = await RunWithProgressAsync(report =>
+                    AcfUnlocker.InspectAll(typed.Count > 0 ? typed : null,
+                        (i, n, name) => report($"매니페스트 검사 중 {i}/{n}: {name}")));
                 if (_isClosed) return;
                 if (targets.Count == 0)
                 {
@@ -414,6 +416,7 @@ namespace steam_game_tool
                 var (packages, plans) = await RunWithProgressAsync(report =>
                 {
                     var opened = CustomMelonBuilds.Open(chosen);
+                    var cache = new InstalledCrcCache(InstalledCrcCache.DefaultFile);
                     var done = 0;
                     var planned = games
                         .AsParallel()
@@ -422,12 +425,13 @@ namespace steam_game_tool
                         .Select(g =>
                         {
                             var inspected = MelonLoaderInstaller.Inspect(g);
-                            var plan = MelonLoaderInstaller.PlanCustom(inspected, opened, replace);
+                            var plan = MelonLoaderInstaller.PlanCustom(inspected, opened, replace, cache);
                             var count = System.Threading.Interlocked.Increment(ref done);
                             report($"설치 대상을 살피는 중 ({count}/{games.Count}): {g.DisplayName}");
                             return plan;
                         })
                         .ToList();
+                    cache.Save();
                     return (opened, planned);
                 });
                 if (_isClosed) return;

@@ -121,4 +121,28 @@ public class AcfUnlockerTests
         Assert.False(target.NeedsUnlock);
         Assert.Empty(AcfUnlocker.UnlockAll(targets));
     }
+
+    [Fact]
+    public void 백업은_이름이_비슷한_다른_매니페스트에_붙지_않고_진행률은_전체_개수까지_간다()
+    {
+        using var lib = new FakeSteamLibrary();
+        var steamapps = Path.Combine(lib.LibraryRoot, "steamapps");
+        foreach (var id in new[] { "1", "12", "9" })
+            File.WriteAllText(Path.Combine(steamapps, $"appmanifest_{id}.acf"),
+                $"\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"Game {id}\"\n\t\"AutoUpdateBehavior\"\t\t\"0\"\n}}\n");
+
+        var newer = Path.Combine(steamapps, "appmanifest_12.acf.bak_1");
+        var older = Path.Combine(steamapps, "AppManifest_12.ACF.BAK_2");
+        foreach (var bak in new[] { newer, older, Path.Combine(steamapps, "appmanifest_1.acf.bak"), Path.Combine(steamapps, "appmanifest_77.acf.bak") })
+            File.WriteAllText(bak, "");
+        File.SetLastWriteTimeUtc(older, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var seen = new System.Collections.Concurrent.ConcurrentBag<(int Done, int Total)>();
+        var targets = AcfUnlocker.InspectAll([lib.LibraryRoot], (done, total, _) => seen.Add((done, total)));
+
+        Assert.Equal([1u, 9u, 12u], targets.Select(t => t.AppId!.Value));
+        Assert.Equal([1, 0, 2], targets.Select(t => t.BackupFiles.Count));
+        Assert.Equal([older, newer], targets[2].BackupFiles);
+        Assert.Equal([(1, 3), (2, 3), (3, 3)], seen.Order());
+    }
 }

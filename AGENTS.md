@@ -64,3 +64,10 @@ dotnet build "H:\source\repos\steam game tool\steam game tool.slnx" -c Release
 - `Styles/Hwa.axaml`은 도구 31곳이 함께 쓰는 공통 모양이다(버튼·탭 크기, 카드, 순서 번호, 빈 목록 안내). **이 저장소에서만 고치지 말 것.** 이 도구에만 필요한 모양은 `App.axaml`이나 화면 파일에 둔다. 강조색과 바탕색은 `App.axaml`의 `FluentTheme.Palettes`에 있다.
 - 빈 목록에는 다음에 할 일을 적는다(`StackPanel Classes="empty"`). 목록 항목 수 바인딩은 `IsVisible="{Binding !#목록이름.ItemCount}"`.
 - 화면 확인은 Avalonia.Headless로 실제 앱을 창 없이 띄워 그림으로 뽑아서 했다(어두운 테마). 마우스로 직접 눌러 보는 실기는 하지 않았다.
+
+## 성능 (2026-12-30)
+
+- **ACF 검사(`AcfUnlocker.InspectAll`)는 `steamapps` 폴더 목록을 한 번만 읽는다.** 예전에는 매니페스트마다 `.bak*`를 찾느라 파일 1,200개짜리 폴더를 1,200번 다시 읽었다. 파일 캐시가 있는 상태에서 1,242개가 0.24초 → 0.06초였고 결과는 같았다. 디스크에서 처음 읽을 때의 차이는 재지 않았다(같은 식으로 고친 Rust판은 167초 → 14초). `steam unreal tool`에도 같은 코드가 있다.
+- **직접 만든 빌드 설치 계획은 설치된 DLL의 CRC를 기억한다(`InstalledCrcCache`).** 이미 깔린 빌드인지 가리려고 매번 DLL 약 10GB를 읽던 것을, 경로·크기·수정 시각·만든 시각이 같으면 건너뛴다. 파일은 `%LOCALAPPDATA%\SteamGameTool\MelonLoader\installed-crc.json`이고 **steam-game-tool-rs와 함께 쓰므로 형식을 바꾸면 두 도구를 함께 고친다.** 지워도 다음에 다시 읽을 뿐이다.
+- 수정 시각이 2000년 이전인 파일은 기억하지 않는다. `ExtractToFile`이 zip에 적힌 시각을 그대로 옮기므로, 시각이 빈 zip에서 풀린 파일은 다시 깔려도 시각이 같다.
+- 테스트 216개를 통과했다. 실제 창에서 눌러 보지는 않았다.

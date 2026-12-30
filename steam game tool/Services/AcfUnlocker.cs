@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace steam_game_tool;
 
@@ -54,38 +55,26 @@ public static class AcfUnlocker
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>지정한 루트(비어 있으면 자동 감지한 모든 Steam 라이브러리)의 모든 <c>appmanifest_*.acf</c> 를 살핀다.</summary>
-    public static List<AcfTarget> InspectAll(IEnumerable<string>? roots = null)
+    /// <param name="progress">(검사를 마친 개수, 전체 개수, 게임 이름). 여러 스레드에서 부른다.</param>
+    public static List<AcfTarget> InspectAll(IEnumerable<string>? roots = null, Action<int, int, string>? progress = null)
     {
-        var steamAppsDirs = SteamLibraries.FindSteamAppsFolders(roots);
-        var targets = new List<AcfTarget>();
+        var work = SteamLibraries.FindSteamAppsFolders(roots).SelectMany(ListManifests).ToList();
+        var done = 0;
 
-        foreach (var steamapps in steamAppsDirs)
-        {
-            string[] files;
-            try
+        // 파일이 하드디스크에 있으면 동시에 너무 많이 읽을수록 오히려 느려지므로 6개까지만 함께 읽는다.
+        var targets = work
+            .AsParallel()
+            .WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount, 2, 6))
+            .Select(item =>
             {
-                // Windows 8.3 짧은 이름 매칭으로 .acf.bak_* 가 딸려 오지 않도록 확장자를 한 번 더 확인한다.
-                files = Directory.GetFiles(steamapps, "appmanifest_*.acf")
-                    .Where(f => f.EndsWith(".acf", StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-            }
-            catch
-            {
-                continue;
-            }
-
-            foreach (var file in files)
-            {
-                try
-                {
-                    targets.Add(Inspect(file));
-                }
-                catch
-                {
-                    // 읽기조차 실패한 파일은 건너뛴다.
-                }
-            }
-        }
+                AcfTarget? target = null;
+                try { target = Inspect(item.File, item.Backups); }
+                catch { /* 읽기조차 실패한 파일은 건너뛴다. */ }
+                progress?.Invoke(Interlocked.Increment(ref done), work.Count, target?.Name ?? item.File.Name);
+                return target;
+            })
+            .OfType<AcfTarget>()
+            .ToList();
 
         return targets
             .OrderBy(t => t.AppId ?? uint.MaxValue)
@@ -93,12 +82,51 @@ public static class AcfUnlocker
             .ToList();
     }
 
-    /// <summary><c>appmanifest_*.acf</c> 파일 하나의 잠금·손상 상태와 백업 파일 목록을 살핀다. 파일을 고치지 않는다.</summary>
-    public static AcfTarget Inspect(string acfPath)
+    /// <summary>
+    /// steamapps 폴더를 한 번만 읽어 매니페스트마다 자기 <c>.bak*</c> 백업(오래된 순)을 짝지운다.
+    /// 매니페스트마다 폴더를 다시 뒤지면 게임 수의 제곱으로 느려진다.
+    /// </summary>
+    private static List<(FileInfo File, List<string> Backups)> ListManifests(string steamapps)
     {
-        var fullPath = Path.GetFullPath(acfPath);
-        var attrs = File.GetAttributes(fullPath);
-        var wasReadOnly = (attrs & FileAttributes.ReadOnly) != 0;
+        const string backupMark = ".acf.bak";
+        var manifests = new List<FileInfo>();
+        var backups = new Dictionary<string, List<FileInfo>>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var file in new DirectoryInfo(steamapps).EnumerateFiles("appmanifest_*"))
+            {
+                if (file.Name.EndsWith(".acf", StringComparison.OrdinalIgnoreCase))
+                    manifests.Add(file);
+
+                for (var at = file.Name.IndexOf(backupMark, StringComparison.OrdinalIgnoreCase);
+                     at >= 0;
+                     at = file.Name.IndexOf(backupMark, at + 1, StringComparison.OrdinalIgnoreCase))
+                {
+                    var owner = file.Name[..(at + ".acf".Length)];
+                    if (!backups.TryGetValue(owner, out var list)) backups[owner] = list = new List<FileInfo>();
+                    list.Add(file);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[AcfUnlocker] 매니페스트 목록 조회 실패 ({steamapps}): {ex.Message}");
+            return [];
+        }
+
+        return manifests.ConvertAll(file => (file, backups.TryGetValue(file.Name, out var list)
+            ? list.OrderBy(b => b.LastWriteTimeUtc)
+                  .ThenBy(b => b.FullName, StringComparer.OrdinalIgnoreCase)
+                  .Select(b => b.FullName)
+                  .ToList()
+            : new List<string>()));
+    }
+
+    /// <summary><c>appmanifest_*.acf</c> 파일 하나의 잠금·손상 상태를 살핀다. 파일을 고치지 않는다.</summary>
+    private static AcfTarget Inspect(FileInfo file, List<string> backups)
+    {
+        var fullPath = file.FullName;
+        var wasReadOnly = (file.Attributes & FileAttributes.ReadOnly) != 0;
 
         var text = File.ReadAllText(fullPath, Encoding.UTF8);
         var idText = SteamCatalog.AcfValue(text, "appid");
@@ -110,21 +138,6 @@ public static class AcfUnlocker
         var autoUpdate = SteamCatalog.AcfValue(text, "AutoUpdateBehavior");
         var launcherPath = SteamCatalog.AcfValue(text, "LauncherPath");
         var hasCorruptedLauncherPath = IsCorruptedLauncherPath(launcherPath);
-
-        var dir = Path.GetDirectoryName(fullPath);
-        var fileName = Path.GetFileName(fullPath);
-        var backups = new List<string>();
-        if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
-        {
-            try
-            {
-                backups = Directory.GetFiles(dir, fileName + ".bak*")
-                    .OrderBy(File.GetLastWriteTimeUtc)
-                    .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-            }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[AcfUnlocker] 백업 파일 목록 조회 실패 ({dir}): {ex.Message}"); }
-        }
 
         return new AcfTarget(
             fullPath,

@@ -175,21 +175,18 @@ public static class MelonLoaderInstaller
 
     /// <summary>
     /// 폴더에 설치된 것이 이 zip 과 같은 빌드인가. 직접 만든 0.7.5 와 공식 0.7.5 는 버전 번호가 같아서 파일 내용으로 가린다.
-    /// 크기가 다르면 내용을 읽지 않는다.
+    /// 하나라도 크기가 다르면 내용을 읽지 않는다. 게임마다 수 MB를 읽으므로 크기는 전부 먼저 견준다.
     /// </summary>
-    public static bool IsSameBuild(string targetDir, MelonPackage package)
+    public static bool IsSameBuild(string targetDir, MelonPackage package, InstalledCrcCache? cache = null)
     {
         if (package.Identity is not { Count: > 0 }) return false;
         try
         {
             var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDir)) + Path.DirectorySeparatorChar;
-            return package.Identity.All(id =>
-            {
-                var fullPath = Path.GetFullPath(Path.Combine(root, id.Name));
-                if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
-                var file = new FileInfo(fullPath);
-                return file.Exists && file.Length == id.Length && ReadCrc32(file.FullName) == id.Crc32;
-            });
+            var files = package.Identity.Select(id => (Id: id, File: new FileInfo(Path.GetFullPath(Path.Combine(root, id.Name))))).ToList();
+            return files.All(x => x.File.FullName.StartsWith(root, StringComparison.OrdinalIgnoreCase) &&
+                                  x.File.Exists && x.File.Length == x.Id.Length) &&
+                   files.All(x => (cache?.Crc32(x.File, ReadCrc32) ?? ReadCrc32(x.File.FullName)) == x.Id.Crc32);
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
@@ -313,7 +310,8 @@ public static class MelonLoaderInstaller
     public static List<MelonPlan> PlanCustom(IEnumerable<MelonTarget> targets, IReadOnlyCollection<MelonPackage> packages, bool replace) =>
         targets.Select(t => PlanCustom(t, packages, replace)).ToList();
 
-    public static MelonPlan PlanCustom(MelonTarget target, IReadOnlyCollection<MelonPackage> packages, bool replace)
+    public static MelonPlan PlanCustom(MelonTarget target, IReadOnlyCollection<MelonPackage> packages, bool replace,
+        InstalledCrcCache? cache = null)
     {
         if (AutoExclusion(target) is { } excluded) return new MelonPlan(target, excluded);
         var package = packages.FirstOrDefault(p => p.Arch == target.Arch);
@@ -321,7 +319,7 @@ public static class MelonLoaderInstaller
         var versionMayMatch = target.InstalledVersion is null || package?.Version is null ||
                               MelonVersions.Same(target.InstalledVersion, package.Version);
         var installedIsFine = !target.MissingProxy && target.HasInstall && package is not null &&
-                              versionMayMatch && IsSameBuild(target.TargetDir!, package);
+                              versionMayMatch && IsSameBuild(target.TargetDir!, package, cache);
         return Finish(target, package, installedIsFine, replace, MelonSkip.NoPackage);
     }
 

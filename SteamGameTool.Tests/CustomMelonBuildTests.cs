@@ -170,4 +170,43 @@ public partial class MelonLoaderInstallerTests
         Assert.Contains("32비트 게임이 시작하자마자 꺼짐", MelonLoaderInstaller.Describe(x86));
         Assert.Equal(MelonSkip.None, MelonLoaderInstaller.Plan(Modern("New64"), packages).Skip);
     }
+
+    [Fact]
+    public void 설치된_파일의_CRC는_파일이_바뀔_때까지만_다시_쓴다()
+    {
+        var dir = Directory.CreateTempSubdirectory("sgt_crc_").FullName;
+        try
+        {
+            var dll = Path.Combine(dir, "MelonLoader.dll");
+            var store = Path.Combine(dir, "installed-crc.json");
+            File.WriteAllText(dll, "build A");
+            var time = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+            var reads = 0u;
+            uint Crc(InstalledCrcCache cache) => cache.Crc32(new FileInfo(dll), _ => ++reads);
+
+            File.SetLastWriteTimeUtc(dll, time);
+            var cache = new InstalledCrcCache(store);
+            Assert.Equal(1u, Crc(cache));
+            cache.Save();
+            // steam-game-tool-rs 가 함께 읽는 형식이다.
+            var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(store)).RootElement.GetProperty(dll.ToLowerInvariant());
+            Assert.Equal(["length", "modified", "created", "crc32"], saved.EnumerateObject().Select(p => p.Name));
+            Assert.Equal(time.ToFileTimeUtc(), saved.GetProperty("modified").GetInt64());
+
+            Assert.Equal(1u, Crc(new InstalledCrcCache(store)));       // 그대로면 읽지 않는다
+            File.SetLastWriteTimeUtc(dll, time.AddSeconds(1));
+            Assert.Equal(2u, Crc(new InstalledCrcCache(store)));       // 다시 깔리면 읽는다
+
+            File.SetLastWriteTimeUtc(dll, new DateTime(1980, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            Assert.Equal(3u, Crc(cache));                              // 시각이 빈 zip 에서 나온 파일은
+            Assert.Equal(4u, Crc(cache));                              // 기억하지 않는다
+
+            File.WriteAllText(store, "{broken");
+            Assert.Equal(5u, Crc(new InstalledCrcCache(store)));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
