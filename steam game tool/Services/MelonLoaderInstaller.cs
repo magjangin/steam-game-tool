@@ -164,7 +164,8 @@ public static class MelonLoaderInstaller
                 if (e == proxy) return true;
                 var entryName = EntryName(e.FullName);
                 return entryName.StartsWith("MelonLoader/", StringComparison.OrdinalIgnoreCase) &&
-                       e.Name.Equals("MelonLoader.dll", StringComparison.OrdinalIgnoreCase);
+                       (e.Name.Equals("MelonLoader.dll", StringComparison.OrdinalIgnoreCase) ||
+                        e.Name.Equals("Il2CppInterop.Runtime.dll", StringComparison.OrdinalIgnoreCase));
             })
             .Select(e => new MelonFileId(EntryName(e.FullName), e.Length, e.Crc32))
             .ToList();
