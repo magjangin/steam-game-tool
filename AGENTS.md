@@ -72,3 +72,4 @@ dotnet build "H:\source\repos\steam game tool\steam game tool.slnx" -c Release
 - **직접 만든 빌드 설치 계획은 설치된 DLL의 CRC를 기억한다(`InstalledCrcCache`).** 이미 깔린 빌드인지 가리려고 매번 DLL 약 10GB를 읽던 것을, 경로·크기·수정 시각·만든 시각이 같으면 건너뛴다. 파일은 `%LOCALAPPDATA%\SteamGameTool\MelonLoader\installed-crc.json`이고 **steam-game-tool-rs와 함께 쓰므로 형식을 바꾸면 두 도구를 함께 고친다.** 지워도 다음에 다시 읽을 뿐이다.
 - 수정 시각이 2000년 이전인 파일은 기억하지 않는다. `ExtractToFile`이 zip에 적힌 시각을 그대로 옮기므로, 시각이 빈 zip에서 풀린 파일은 다시 깔려도 시각이 같다.
 - 테스트 216개를 통과했다. 실제 창에서 눌러 보지는 않았다.
+- **2026-12-31:** `MainWindow.Installers.cs`의 비동기 작업·대화상자(`RunAutoInstallAsync`, `OnMelonDownloadClick`, `OnMelonCustomAddClick`)에 `_isClosed` 가드를 보강해 창 종료 후 백그라운드 다운로드·UI 접근을 막았다(Release 빌드 경고 0, 테스트 216/216 통과).

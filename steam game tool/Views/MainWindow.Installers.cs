@@ -185,6 +185,7 @@ namespace steam_game_tool
                         })
                         .ToList();
                 });
+                if (_isClosed) return;
 
                 var required = MelonLoaderInstaller.RequiredDownloads(targets, releases, replace);
                 List<MelonPackage> packages;
@@ -249,6 +250,7 @@ namespace steam_game_tool
                     title: "MelonLoader zip 다운로드 (0.6~0.7)",
                     description: "내려받을 MelonLoader 버전을 고르세요 (최신 정식 버전이 기본 선택됩니다).\n선택한 버전의 x64·x86 zip 을 고른 폴더 아래 <버전>\\ 폴더에 저장하고, 로컬 캐시에도 보관합니다.",
                     confirmText: "저장 폴더 선택…");
+                if (_isClosed) return;
                 if (chosen is null)
                 {
                     StatusText.Text = "MelonLoader zip 다운로드를 취소했습니다.";
@@ -261,6 +263,7 @@ namespace steam_game_tool
                     AllowMultiple = false,
                     SuggestedStartLocation = _melonDownloadFolder,
                 });
+                if (_isClosed) return;
                 var destRoot = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
                 if (string.IsNullOrWhiteSpace(destRoot))
                 {
@@ -282,7 +285,9 @@ namespace steam_game_tool
                     var results = new List<(PeArch Arch, string Path, long Size)>();
                     foreach (var arch in arches)
                     {
+                        if (_isClosed) break;
                         var cachedZip = await MelonReleaseClient.GetZipAsync(chosen, arch);
+                        if (_isClosed) break;
                         var destPath = Path.Combine(targetDir, Path.GetFileName(cachedZip));
                         if (!string.Equals(Path.GetFullPath(cachedZip), Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase))
                         {
@@ -461,6 +466,7 @@ namespace steam_game_tool
                     AllowMultiple = false,
                     SuggestedStartLocation = _melonCustomFolder,
                 });
+                if (_isClosed) return;
                 if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } source)
                 {
                     StatusText.Text = "직접 만든 빌드 추가를 취소했습니다.";
