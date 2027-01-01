@@ -71,6 +71,7 @@
 - 보관 위치는 `%LOCALAPPDATA%\SteamGameTool\MelonLoader\custom\<버전>\MelonLoader.x64.zip`·`MelonLoader.x86.zip`입니다. 같은 버전·비트수를 다시 넣으면 새 것으로 바뀝니다. steam-game-tool-rs와 같은 폴더를 씁니다.
 - **`custom\`은 다시 받을 수 있는 캐시가 아닙니다.** 지우면 MelonLoader를 다시 빌드해야 합니다.
 - 지금 넣어 둔 v0.7.4·v0.7.5는 프록시 DLL이 공식판의 `winhttp.dll` 대신 `version.dll`입니다. 공식 v0.7.4의 `winhttp.dll`을 Windows Defender가 막은 일이 있어서입니다. 32비트 IL2CPP 게임에서 어셈블리 생성이 overflow로 멈추는 문제도 고쳐져 있습니다.
+- 직접 만든 v0.7.5(x64·x86)에는 구형 Mono(`net35`, 예: Unity `2017.4.24f1`)에서 `Tomlet 6.2.0`의 `unmanaged` 제약(`modreq`)으로 `TomlSerializationMethods..cctor()`가 `TypeLoadException`을 내던 문제를 벗겨 낸 패치(`PatchNet35Tomlet`)도 들어 있습니다(2027-01-01 `Joggernauts`에서 `Preferences Loaded!` 및 모드 로드 실측 확인).
 - 공식판과 버전 번호가 같으므로, 이미 설치된 것이 같은 빌드인지는 **프록시 DLL과 `MelonLoader.dll`의 크기와 CRC-32**로 가립니다.
 - 게임에서 한 번이라도 실행한 `MelonLoader\` 폴더(`Latest.log`·`Logs`·`Il2CppAssemblies`·`Managed`가 있음)는 받지 않습니다. 그 게임 전용 파일이 섞여 있기 때문입니다.
 - **공식판으로 되돌리려면** 「zip 직접 선택…」으로 공식 zip을 고릅니다. 자동 설치와 「버전 선택 설치」는 버전 번호만 보므로, 같은 번호의 직접 만든 빌드는 이미 맞게 설치된 것으로 보고 건너뜁니다.
